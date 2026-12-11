@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import * as ExpoLinking from 'expo-linking';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Session } from '@supabase/supabase-js';
+import { AudioProvider, useAudio } from './src/lib/audio';
+import { registerPushToken, scheduleReminders, setupNotifications } from './src/lib/notifications';
+import { checkForUpdate, type LatestRelease } from './src/lib/updates';
+import { supabase, withPhotoUrls, type Post, type Profile } from './src/lib/supabase';
+import { SignInScreen } from './src/screens/SignInScreen';
+import { FeedScreen } from './src/screens/FeedScreen';
+import { PostScreen } from './src/screens/PostScreen';
+import { HistoryCard, HistoryScreen } from './src/screens/HistoryScreen';
+import { FriendsScreen, addFriendByCode, parseFriendCode } from './src/screens/FriendsScreen';
+import { Button } from './src/components/ui';
+import { colors, space, type } from './src/theme';
+
+type Tab = 'feed' | 'post' | 'history' | 'friends';
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'feed', label: 'Today' },
+  { key: 'post', label: 'Post' },
+  { key: 'history', label: 'History' },
+  { key: 'friends', label: 'Friends' },
+];
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AudioProvider>
+        <StatusBar style="light" />
+        <Root />
+      </AudioProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function Root() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  if (session === undefined) return <Splash />;
+  if (!session) return <SignInScreen />;
+  return <Main userId={session.user.id} />;
+}
+
+function Splash() {
+  return (
+    <View style={[styles.fill, { alignItems: 'center', justifyContent: 'center' }]}>
+      <ActivityIndicator color={colors.text} />
+    </View>
+  );
+}
+
+function Main({ userId }: { userId: string }) {
+  const insets = useSafeAreaInsets();
+  const { stop } = useAudio();
+  const [tab, setTab] = useState<Tab>('feed');
+  const [me, setMe] = useState<Profile | null>(null);
+  const [todayPost, setTodayPost] = useState<(Post & { photoUrl?: string }) | null | undefined>(undefined);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [update, setUpdate] = useState<LatestRelease | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
+
+  const loadMe = useCallback(async () => {
+    const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
+    if (data) setMe(data as Profile);
+  }, [userId]);
+
+  const loadToday = useCallback(async () => {
+    const { data: today } = await supabase.rpc('israel_today');
+    const { data } = await supabase
+      .from('posts')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('post_date', today as string)
+      .maybeSingle();
+    const post = data ? (await withPhotoUrls([data as Post]))[0] : null;
+    setTodayPost(post);
+    scheduleReminders(!!post).catch(() => {});
+  }, [userId]);
+
+  useEffect(() => {
+    loadMe();
+    loadToday();
+    checkForUpdate().then(setUpdate);
+    setupNotifications().then((ok) => {
+      if (ok) registerPushToken(userId);
+    });
+  }, [loadMe, loadToday, userId]);
+
+  // Opening a snapsong://add/CODE link adds that friend.
+  const url = ExpoLinking.useLinkingURL();
+  useEffect(() => {
+    if (!url || !url.includes('add/')) return;
+    const code = parseFriendCode(url);
+    if (!code) return;
+    addFriendByCode(code)
+      .then((f) => {
+        setBanner(`You and ${f.display_name} are now friends.`);
+        setRefreshKey((k) => k + 1);
+      })
+      .catch((e) => setBanner(e?.message ?? "Couldn't add that friend."));
+  }, [url]);
+
+  function go(next: Tab) {
+    if (next !== tab) stop();
+    setTab(next);
+  }
+
+  async function signOut() {
+    stop();
+    await supabase.from('push_tokens').delete().eq('user_id', userId);
+    await GoogleSignin.signOut().catch(() => {});
+    await supabase.auth.signOut();
+  }
+
+  if (!me || todayPost === undefined) return <Splash />;
+  const postedToday = !!todayPost;
+
+  return (
+    <View style={styles.fill}>
+      <View style={{ flex: 1 }}>
+        {tab === 'feed' && (
+          <FeedScreen
+            active
+            userId={userId}
+            postedToday={postedToday}
+            onGoPost={() => go('post')}
+            onGoFriends={() => go('friends')}
+          />
+        )}
+        {tab === 'post' &&
+          (todayPost ? (
+            <View style={[styles.fill, { paddingTop: insets.top + space(3), paddingHorizontal: space(4) }]}>
+              <Text style={type.title}>Today</Text>
+              <Text style={[type.small, { marginTop: space(1), marginBottom: space(4) }]}>
+                You've posted today. Next post opens at midnight Israel time.
+              </Text>
+              <HistoryCard post={todayPost} />
+            </View>
+          ) : (
+            <PostScreen
+              userId={userId}
+              onPosted={async () => {
+                await loadToday();
+                setRefreshKey((k) => k + 1);
+                go('feed');
+              }}
+            />
+          ))}
+        {tab === 'history' && <HistoryScreen active userId={userId} refreshKey={refreshKey} />}
+        {tab === 'friends' && <FriendsScreen active me={me} refreshKey={refreshKey} onSignOut={signOut} />}
+
+        {update || banner ? (
+          <View style={[styles.banner, { top: insets.top + space(2) }]}>
+            <Text style={[type.body, { flex: 1 }]}>
+              {banner ?? `A new version (${update?.versionName}) is ready.`}
+            </Text>
+            {banner ? (
+              <Button label="OK" variant="ghost" onPress={() => setBanner(null)} />
+            ) : (
+              <Button label="Update" onPress={() => update && Linking.openURL(update.apkUrl)} />
+            )}
+          </View>
+        ) : null}
+      </View>
+
+      <View style={[styles.tabs, { paddingBottom: insets.bottom + space(2) }]}>
+        {TABS.map((t) => {
+          const selected = t.key === tab;
+          const needsPost = t.key === 'post' && !postedToday;
+          return (
+            <Pressable
+              key={t.key}
+              onPress={() => go(t.key)}
+              style={styles.tab}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={needsPost ? 'Post, not posted today' : t.label}
+            >
+              <View
+                style={[
+                  styles.tabDot,
+                  needsPost && { backgroundColor: colors.danger },
+                  selected && { backgroundColor: colors.accent },
+                ]}
+              />
+              <Text style={[styles.tabLabel, selected && { color: colors.text }]}>{t.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: colors.bg },
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.surfaceHigh,
+    paddingTop: space(2),
+  },
+  tab: { flex: 1, alignItems: 'center', gap: space(1), paddingVertical: space(1) },
+  tabDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'transparent' },
+  tabLabel: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
+  banner: {
+    position: 'absolute',
+    left: space(3),
+    right: space(3),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(2),
+    backgroundColor: colors.surfaceHigh,
+    borderRadius: 16,
+    paddingLeft: space(4),
+    paddingRight: space(1),
+    paddingVertical: space(1),
+  },
+});

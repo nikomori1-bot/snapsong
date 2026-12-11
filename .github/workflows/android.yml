@@ -1,0 +1,96 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['supabase/**', '**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: android-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      SUPABASE_URL: https://fheszyaprxayejwocajl.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Firebase config (optional)
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+
+      - name: Generate native project
+        run: npx expo prebuild -p android --no-install
+
+      - name: Signing key
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing. APKs must always be signed with the same key."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      - name: Build release APK
+        working-directory: android
+        run: |
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEYSTORE_PASSWORD"
+          mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/snapsong-${BUILD_NUMBER}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapsong-${{ github.run_number }}
+          path: snapsong-${{ github.run_number }}.apk
+
+      - name: Publish for friends + in-app updates
+        if: env.SUPABASE_SERVICE_ROLE_KEY != ''
+        run: |
+          APK="snapsong-${BUILD_NUMBER}.apk"
+          BASE="$SUPABASE_URL/storage/v1/object/releases"
+          PUBLIC="$SUPABASE_URL/storage/v1/object/public/releases"
+          VERSION_NAME=$(node -p "require('./package.json').version")
+          curl -fsS -X POST "$BASE/$APK" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/vnd.android.package-archive" -H "x-upsert: true" \
+            --data-binary @"$APK"
+          curl -fsS -X POST "$BASE/snapsong-latest.apk" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/vnd.android.package-archive" -H "x-upsert: true" \
+            --data-binary @"$APK"
+          printf '{"versionCode":%s,"versionName":"%s (%s)","apkUrl":"%s/%s"}' \
+            "$BUILD_NUMBER" "$VERSION_NAME" "$BUILD_NUMBER" "$PUBLIC" "$APK" > latest.json
+          curl -fsS -X POST "$BASE/latest.json" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/json" -H "Cache-Control: no-cache" -H "x-upsert: true" \
+            --data-binary @latest.json
+          echo "Download link for friends: $PUBLIC/snapsong-latest.apk" >> "$GITHUB_STEP_SUMMARY"

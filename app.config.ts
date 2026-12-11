@@ -1,0 +1,42 @@
+import type { ExpoConfig } from 'expo/config';
+import { existsSync } from 'node:fs';
+
+// CI sets BUILD_NUMBER from the GitHub run number, so every APK is newer than the last.
+const versionCode = Number(process.env.BUILD_NUMBER ?? 1);
+// Written by CI from a secret. Without it the app builds fine, just without "friend posted" alerts.
+const hasFirebase = existsSync('./google-services.json');
+
+const config: ExpoConfig = {
+  name: 'Snapsong',
+  slug: 'snapsong',
+  scheme: 'snapsong',
+  version: '0.1.0',
+  orientation: 'portrait',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'dark',
+  backgroundColor: '#0B0B0C',
+  android: {
+    package: 'com.moristudios.snapsong',
+    versionCode,
+    adaptiveIcon: {
+      backgroundColor: '#0B0B0C',
+      foregroundImage: './assets/android-icon-foreground.png',
+      backgroundImage: './assets/android-icon-background.png',
+      monochromeImage: './assets/android-icon-monochrome.png',
+    },
+    permissions: ['android.permission.CAMERA', 'android.permission.POST_NOTIFICATIONS'],
+    ...(hasFirebase ? { googleServicesFile: './google-services.json' } : {}),
+    predictiveBackGestureEnabled: false,
+  },
+  plugins: [
+    '@react-native-google-signin/google-signin',
+    'expo-audio',
+    'expo-image',
+    ['expo-notifications', { color: '#FFB547' }],
+    ['expo-camera', { cameraPermission: 'Snapsong uses the camera to take your daily photo and scan friend codes.' }],
+    ['expo-image-picker', { photosPermission: 'Snapsong lets you pick your daily photo from your gallery.' }],
+    ['expo-build-properties', { android: { usesCleartextTraffic: false } }],
+  ],
+};
+
+export default config;
