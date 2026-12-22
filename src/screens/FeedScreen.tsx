@@ -15,7 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
 import { israelDate } from '../lib/israelTime';
-import { errorMessage, supabase, withPhotoUrls, type PostWithAuthor } from '../lib/supabase';
+import { errorMessage, fetchCommentCounts, supabase, withPhotoUrls, type PostWithAuthor } from '../lib/supabase';
+import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
 import { SongRow } from '../components/SongRow';
 import { Avatar, Button, Empty } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
@@ -26,6 +27,8 @@ function FeedSlide({
   topInset,
   postedToday,
   isCurrent,
+  commentCount,
+  onOpenComments,
   onGoPost,
 }: {
   item: PostWithAuthor;
@@ -33,6 +36,8 @@ function FeedSlide({
   topInset: number;
   postedToday: boolean;
   isCurrent: boolean;
+  commentCount: number;
+  onOpenComments: () => void;
   onGoPost: () => void;
 }) {
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -100,6 +105,9 @@ function FeedSlide({
       </View>
 
       <View style={styles.bottom}>
+        <View style={styles.commentRow}>
+          <CommentButton count={commentCount} onPress={onOpenComments} compact />
+        </View>
         <SongRow
           playKey={item.id}
           trackName={item.track_name}
@@ -130,6 +138,8 @@ export function FeedScreen({
   const insets = useSafeAreaInsets();
   const [pageHeight, setPageHeight] = useState(windowHeight);
   const [posts, setPosts] = useState<PostWithAuthor[]>([]);
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
+  const [activeCommentPost, setActiveCommentPost] = useState<PostWithAuthor | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,8 +159,13 @@ export function FeedScreen({
         .neq('user_id', userId)
         .order('created_at', { ascending: false });
       if (qErr) throw qErr;
-      const hydrated = await withPhotoUrls((data ?? []) as PostWithAuthor[]);
+      const raw = (data ?? []) as PostWithAuthor[];
+      const [hydrated, counts] = await Promise.all([
+        withPhotoUrls(raw),
+        fetchCommentCounts(raw.map((p) => p.id)),
+      ]);
       setPosts(hydrated);
+      setCommentCounts(counts);
 
       // Prefetch upcoming photos into memory/disk cache for instant swiping.
       const urls = hydrated.map((p) => p.photoUrl).filter((u): u is string => !!u);
@@ -180,6 +195,10 @@ export function FeedScreen({
     const first = viewableItems.find((v) => v.isViewable);
     if (first?.index != null) setVisibleIndex(first.index);
   }).current;
+
+  const handleCountChange = useCallback((postId: string, count: number) => {
+    setCommentCounts((prev) => ({ ...prev, [postId]: count }));
+  }, []);
 
   if (loading) {
     return (
@@ -237,6 +256,8 @@ export function FeedScreen({
             topInset={insets.top}
             postedToday={postedToday}
             isCurrent={Math.abs(index - visibleIndex) <= 1}
+            commentCount={commentCounts[item.id] ?? 0}
+            onOpenComments={() => setActiveCommentPost(item)}
             onGoPost={onGoPost}
           />
         )}
@@ -252,6 +273,15 @@ export function FeedScreen({
           ))}
         </View>
       ) : null}
+
+      <CommentsSheet
+        visible={!!activeCommentPost}
+        postId={activeCommentPost?.id ?? null}
+        postOwnerId={activeCommentPost?.user_id ?? null}
+        currentUserId={userId}
+        onClose={() => setActiveCommentPost(null)}
+        onCountChange={handleCountChange}
+      />
     </View>
   );
 }
@@ -280,6 +310,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(4),
   },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), flex: 1 },
+  commentRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: space(2) },
   bottom: { position: 'absolute', left: space(3), right: space(3), bottom: space(4) },
   shadow: { textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 8 },
   nudgePill: {

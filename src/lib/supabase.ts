@@ -45,6 +45,26 @@ export type PostWithAuthor = Post & {
   photoUrl?: string;
 };
 
+export type PostComment = {
+  id: string;
+  post_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+  author: Pick<Profile, 'display_name' | 'avatar_url'> | null;
+};
+
+/** Fetch comment counts for a list of post IDs in a single query. */
+export async function fetchCommentCounts(postIds: string[]): Promise<Record<string, number>> {
+  if (postIds.length === 0) return {};
+  const { data } = await supabase.from('comments').select('post_id').in('post_id', postIds);
+  const counts: Record<string, number> = {};
+  for (const row of (data ?? []) as { post_id: string }[]) {
+    counts[row.post_id] = (counts[row.post_id] ?? 0) + 1;
+  }
+  return counts;
+}
+
 const SIGNED_URL_TTL_SEC = 60 * 60 * 6; // 6 hours
 const CACHE_MARGIN_MS = 60 * 60 * 1000; // refresh 1 hour before expiry
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();

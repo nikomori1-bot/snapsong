@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ExpoLinking from 'expo-linking';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
@@ -130,6 +130,14 @@ function Main({ userId }: { userId: string }) {
     setupNotifications().then((ok) => {
       if (ok) registerPushToken(userId);
     });
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        checkForUpdate().then((u) => {
+          if (u) setUpdate(u);
+        });
+      }
+    });
+    return () => sub.remove();
   }, [loadMe, loadToday, userId]);
 
   // Opening a snapsong://add/CODE link adds that friend.

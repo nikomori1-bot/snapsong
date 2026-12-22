@@ -3,7 +3,8 @@ import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatDay } from '../lib/israelTime';
-import { errorMessage, supabase, withPhotoUrls, type Post } from '../lib/supabase';
+import { errorMessage, fetchCommentCounts, supabase, withPhotoUrls, type Post } from '../lib/supabase';
+import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
 import { SongRow } from '../components/SongRow';
 import { Empty } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
@@ -13,6 +14,8 @@ type Item = Post & { photoUrl?: string };
 export function HistoryScreen({ active, userId, refreshKey }: { active: boolean; userId: string; refreshKey: number }) {
   const insets = useSafeAreaInsets();
   const [posts, setPosts] = useState<Item[]>([]);
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
+  const [activeCommentPost, setActiveCommentPost] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,7 +29,13 @@ export function HistoryScreen({ active, userId, refreshKey }: { active: boolean;
         .order('post_date', { ascending: false })
         .limit(366);
       if (qErr) throw qErr;
-      setPosts(await withPhotoUrls((data ?? []) as Post[]));
+      const raw = (data ?? []) as Post[];
+      const [hydrated, counts] = await Promise.all([
+        withPhotoUrls(raw),
+        fetchCommentCounts(raw.map((p) => p.id)),
+      ]);
+      setPosts(hydrated);
+      setCommentCounts(counts);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -37,6 +46,10 @@ export function HistoryScreen({ active, userId, refreshKey }: { active: boolean;
   useEffect(() => {
     if (active) load();
   }, [active, load, refreshKey]);
+
+  const handleCountChange = useCallback((postId: string, count: number) => {
+    setCommentCounts((prev) => ({ ...prev, [postId]: count }));
+  }, []);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space(3) }]}>
@@ -59,16 +72,44 @@ export function HistoryScreen({ active, userId, refreshKey }: { active: boolean;
             />
           )
         }
-        renderItem={({ item }) => <HistoryCard post={item} />}
+        renderItem={({ item }) => (
+          <HistoryCard
+            post={item}
+            commentCount={commentCounts[item.id] ?? 0}
+            onOpenComments={() => setActiveCommentPost(item)}
+          />
+        )}
+      />
+
+      <CommentsSheet
+        visible={!!activeCommentPost}
+        postId={activeCommentPost?.id ?? null}
+        postOwnerId={activeCommentPost?.user_id ?? null}
+        currentUserId={userId}
+        onClose={() => setActiveCommentPost(null)}
+        onCountChange={handleCountChange}
       />
     </View>
   );
 }
 
-export function HistoryCard({ post }: { post: Item }) {
+export function HistoryCard({
+  post,
+  commentCount = 0,
+  onOpenComments,
+}: {
+  post: Item;
+  commentCount?: number;
+  onOpenComments?: () => void;
+}) {
   return (
     <View style={styles.card}>
-      <Text style={styles.date}>{formatDay(post.post_date)}</Text>
+      <View style={styles.cardHeader}>
+        <Text style={styles.date}>{formatDay(post.post_date)}</Text>
+        {onOpenComments ? (
+          <CommentButton count={commentCount} onPress={onOpenComments} compact />
+        ) : null}
+      </View>
       <View style={styles.photo}>
         {post.photoUrl ? (
           <Image
@@ -102,6 +143,11 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     padding: space(3),
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   date: {
     color: colors.textDim,
