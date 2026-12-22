@@ -16,6 +16,9 @@ jobs:
       - name: Deploy notify-friends
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx --yes supabase@latest functions deploy notify-friends --remote=fheszyaprxayejwocajl --use-api --yes
+      - name: Deploy site (home, privacy, terms, logo)
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: npx --yes supabase@latest functions deploy site --no-verify-jwt --remote=fheszyaprxayejwocajl --use-api --yes
       - name: Skipped
         if: env.SUPABASE_ACCESS_TOKEN == ''
         run: echo "::warning::Add the SUPABASE_ACCESS_TOKEN secret to deploy edge functions from CI."
