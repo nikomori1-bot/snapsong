@@ -79,18 +79,29 @@ jobs:
           BASE="$SUPABASE_URL/storage/v1/object/releases"
           PUBLIC="$SUPABASE_URL/storage/v1/object/public/releases"
           VERSION_NAME=$(node -p "require('./package.json').version")
-          curl -fsS -X POST "$BASE/$APK" \
-            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Content-Type: application/vnd.android.package-archive" -H "x-upsert: true" \
-            --data-binary @"$APK"
-          curl -fsS -X POST "$BASE/snapsong-latest.apk" \
-            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Content-Type: application/vnd.android.package-archive" -H "x-upsert: true" \
-            --data-binary @"$APK"
+          upload() {
+            local path="$1" file="$2" ctype="$3" extra="${4:-}"
+            local code
+            if [ -n "$extra" ]; then
+              code=$(curl -sS -o /tmp/up.json -w "%{http_code}" -X POST "$BASE/$path" \
+                -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+                -H "Content-Type: $ctype" -H "Cache-Control: $extra" -H "x-upsert: true" \
+                --data-binary @"$file")
+            else
+              code=$(curl -sS -o /tmp/up.json -w "%{http_code}" -X POST "$BASE/$path" \
+                -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+                -H "Content-Type: $ctype" -H "x-upsert: true" \
+                --data-binary @"$file")
+            fi
+            echo "Upload $path ($(stat -c%s "$file") bytes) -> HTTP $code"
+            if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+              cat /tmp/up.json; echo ""
+              exit 1
+            fi
+          }
+          upload "$APK" "$APK" "application/vnd.android.package-archive"
+          upload "snapsong-latest.apk" "$APK" "application/vnd.android.package-archive"
           printf '{"versionCode":%s,"versionName":"%s (%s)","apkUrl":"%s/%s"}' \
             "$BUILD_NUMBER" "$VERSION_NAME" "$BUILD_NUMBER" "$PUBLIC" "$APK" > latest.json
-          curl -fsS -X POST "$BASE/latest.json" \
-            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Content-Type: application/json" -H "Cache-Control: no-cache" -H "x-upsert: true" \
-            --data-binary @latest.json
+          upload "latest.json" "latest.json" "application/json" "no-cache"
           echo "Download link for friends: $PUBLIC/snapsong-latest.apk" >> "$GITHUB_STEP_SUMMARY"
