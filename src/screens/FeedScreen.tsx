@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -24,6 +23,7 @@ import { radius, space } from '../theme';
 
 function FeedSlide({
   item,
+  width,
   height,
   topInset,
   postedToday,
@@ -34,6 +34,7 @@ function FeedSlide({
   onGoPost,
 }: {
   item: PostWithAuthor;
+  width: number;
   height: number;
   topInset: number;
   postedToday: boolean;
@@ -47,7 +48,7 @@ function FeedSlide({
   const [imgLoaded, setImgLoaded] = useState(false);
 
   return (
-    <View style={{ height, backgroundColor: colors.bg }}>
+    <View style={{ width, height, backgroundColor: colors.bg }}>
       {!imgLoaded ? (
         <View style={styles.loader}>
           <ActivityIndicator color={colors.accent} size="small" />
@@ -152,21 +153,19 @@ export function FeedScreen({
   onFriendAdded?: () => void;
 }) {
   const { colors } = useTheme();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [pageHeight, setPageHeight] = useState(windowHeight);
+  const [pageSize, setPageSize] = useState({ width: windowWidth, height: windowHeight });
   const [posts, setPosts] = useState<PostWithAuthor[]>([]);
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
   const [activeCommentPost, setActiveCommentPost] = useState<PostWithAuthor | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [visibleIndex, setVisibleIndex] = useState(0);
   const { play, stop } = useAudio();
 
-  const load = useCallback(async (isRefresh = false) => {
+  const load = useCallback(async () => {
     setError(null);
-    if (isRefresh) setRefreshing(true);
     try {
       // Include BOTH your own post and your friends' posts from today.
       const today = israelDate();
@@ -193,12 +192,11 @@ export function FeedScreen({
       setError(errorMessage(e));
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    if (active) load(false);
+    if (active) load();
   }, [active, load, refreshKey]);
 
   // Play the visible post's preview; stop when leaving the tab.
@@ -229,7 +227,7 @@ export function FeedScreen({
     return (
       <View style={[styles.screen, { backgroundColor: colors.bg }]}>
         <Empty title="Couldn't load today's posts" body={error}>
-          <Button label="Try again" onPress={() => load(true)} variant="secondary" />
+          <Button label="Try again" onPress={load} variant="secondary" />
         </Empty>
       </View>
     );
@@ -244,7 +242,7 @@ export function FeedScreen({
         >
           {!postedToday ? <Button label="Post yours" onPress={onGoPost} /> : null}
           <Button label="Add friends" onPress={onGoFriends} variant="secondary" style={{ marginTop: space(3) }} />
-          <Button label="Refresh" onPress={() => load(true)} variant="ghost" style={{ marginTop: space(1) }} />
+          <Button label="Refresh" onPress={load} variant="ghost" style={{ marginTop: space(1) }} />
         </Empty>
       </View>
     );
@@ -253,26 +251,34 @@ export function FeedScreen({
   return (
     <View
       style={[styles.screen, { backgroundColor: colors.bg }]}
-      onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}
+      onLayout={(e) =>
+        setPageSize({
+          width: e.nativeEvent.layout.width,
+          height: e.nativeEvent.layout.height,
+        })
+      }
     >
       <FlatList
         data={posts}
         keyExtractor={(p) => p.id}
+        horizontal
         pagingEnabled
-        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
         windowSize={3}
         initialNumToRender={2}
         maxToRenderPerBatch={2}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={colors.accent} />
-        }
-        getItemLayout={(_, index) => ({ length: pageHeight, offset: pageHeight * index, index })}
+        getItemLayout={(_, index) => ({
+          length: pageSize.width,
+          offset: pageSize.width * index,
+          index,
+        })}
         renderItem={({ item, index }) => (
           <FeedSlide
             item={item}
-            height={pageHeight}
+            width={pageSize.width}
+            height={pageSize.height}
             topInset={insets.top}
             postedToday={postedToday}
             isMine={item.user_id === userId}
@@ -285,7 +291,7 @@ export function FeedScreen({
       />
 
       {posts.length > 1 ? (
-        <View pointerEvents="none" style={styles.dots}>
+        <View pointerEvents="none" style={[styles.dots, { top: insets.top + space(1) }]}>
           {posts.map((p, i) => (
             <View
               key={p.id}
@@ -308,7 +314,7 @@ export function FeedScreen({
         onCountChange={handleCountChange}
         onFriendAdded={() => {
           onFriendAdded?.();
-          load(false);
+          load();
         }}
       />
     </View>
@@ -364,17 +370,19 @@ const styles = StyleSheet.create({
   nudgeText: { fontSize: 13, fontWeight: '700' },
   dots: {
     position: 'absolute',
-    right: space(3),
-    top: '44%',
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
     gap: 6,
     alignItems: 'center',
   },
   dot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
+    width: 6,
+    height: 4,
+    borderRadius: 2,
   },
   dotActive: {
-    height: 16,
+    width: 18,
   },
 });
