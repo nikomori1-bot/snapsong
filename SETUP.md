@@ -6,7 +6,7 @@ secret settings, never into the repo or a chat.
 | What | Value |
 | --- | --- |
 | Android package | `com.moristudios.snapsong` |
-| Release key SHA-1 | `D7:F4:1F:A0:12:30:3F:EC:56:8A:76:BA:0F:EF:D9:CC:7A:23:20:58` |
+| Release key SHA-1 | `E7:4D:56:3D:35:28:68:1E:C2:78:F3:47:BA:4B:AF:2E:A3:04:FA:BA` |
 | Supabase project ref | `fheszyaprxayejwocajl` |
 | Supabase URL | `https://fheszyaprxayejwocajl.supabase.co` |
 | Google callback URL | `https://fheszyaprxayejwocajl.supabase.co/auth/v1/callback` |
