@@ -23,7 +23,7 @@ import { errorMessage, supabase } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { SongRow } from '../components/SongRow';
 import { Button } from '../components/ui';
-import { radius, space } from '../theme';
+import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
 
 const DRAFT_KEY = 'snapsong.draftPost';
 const DRAFT_TTL_MS = 10 * 60 * 1000; // Keep unsent drafts for 10 minutes.
@@ -378,7 +378,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
         onPress={share}
         disabled={!photo || !track}
         loading={posting}
-        style={{ marginBottom: space(3) }}
+        style={{ marginBottom: insets.bottom + TAB_BAR_CLEARANCE - 16 }}
       />
     </KeyboardAvoidingView>
   );

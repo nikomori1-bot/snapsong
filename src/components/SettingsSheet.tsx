@@ -294,34 +294,33 @@ export function SettingsSheet({
 
             {/* Themes */}
             <View style={styles.section}>
-              <Text style={[styles.sectionLabel, { color: colors.textDim }]}>THEME COLORWAY</Text>
-              <View style={styles.themeGrid}>
-                {THEMES.map((t) => {
-                  const active = t.id === themeId;
-                  return (
-                    <Pressable
-                      key={t.id}
-                      onPress={() => setThemeId(t.id)}
-                      style={({ pressed }) => [
-                        styles.themeTile,
-                        {
-                          backgroundColor: t.colors.surface,
-                          borderColor: active ? t.swatch : colors.border,
-                          borderWidth: active ? 2 : StyleSheet.hairlineWidth,
-                        },
-                        pressed && { opacity: 0.85 },
-                      ]}
-                    >
-                      <View style={[styles.swatch, { backgroundColor: t.swatch }]} />
-                      <Text
-                        numberOfLines={1}
-                        style={[styles.themeName, { color: t.colors.text }]}
+              <Text style={[styles.sectionLabel, { color: colors.textDim }]}>THEME</Text>
+              <View style={[styles.card, { backgroundColor: colors.bg, borderColor: colors.border, padding: space(3) }]}>
+                <View style={styles.themeGrid}>
+                  {THEMES.map((t) => {
+                    const active = t.id === themeId;
+                    return (
+                      <Pressable
+                        key={t.id}
+                        onPress={() => setThemeId(t.id)}
+                        style={({ pressed }) => [
+                          styles.themeTile,
+                          {
+                            backgroundColor: active ? colors.surfaceHigh : 'transparent',
+                            borderColor: active ? t.swatch : colors.border,
+                            borderWidth: active ? 2 : StyleSheet.hairlineWidth,
+                          },
+                          pressed && { opacity: 0.8 },
+                        ]}
                       >
-                        {t.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <View style={[styles.swatch, { backgroundColor: t.swatch }]} />
+                        <Text numberOfLines={1} style={[styles.themeName, { color: colors.text }]}>
+                          {t.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
             </View>
 
@@ -339,7 +338,7 @@ export function SettingsSheet({
                   <Switch
                     value={prefs.dailyReminder}
                     onValueChange={toggleReminder}
-                    trackColor={{ false: colors.surfaceHigh, true: colors.accent }}
+                    trackColor={{ false: colors.surfaceHigh, true: '#34C759' }}
                     thumbColor="#FFFFFF"
                   />
                 </View>
@@ -356,7 +355,7 @@ export function SettingsSheet({
                   <Switch
                     value={prefs.friendAlerts}
                     onValueChange={toggleFriendAlerts}
-                    trackColor={{ false: colors.surfaceHigh, true: colors.accent }}
+                    trackColor={{ false: colors.surfaceHigh, true: '#34C759' }}
                     thumbColor="#FFFFFF"
                   />
                 </View>
@@ -459,23 +458,23 @@ const styles = StyleSheet.create({
     gap: space(2),
   },
   themeTile: {
-    width: '48.5%',
-    flexDirection: 'row',
+    width: '31%',
+    flexDirection: 'column',
     alignItems: 'center',
-    gap: space(2),
+    justifyContent: 'center',
+    gap: 6,
     borderRadius: radius.md,
-    paddingHorizontal: space(3),
+    paddingHorizontal: space(2),
     paddingVertical: space(3),
   },
   swatch: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
   },
   themeName: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
-    flex: 1,
   },
   toggleRow: {
     flexDirection: 'row',

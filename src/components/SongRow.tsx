@@ -4,7 +4,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
 import { spotifySearchUrl } from '../lib/itunes';
 import { useTheme } from '../lib/theme';
-import { radius, space } from '../theme';
+import { MEDIA_GLASS_BG, MEDIA_GLASS_BORDER, radius, space } from '../theme';
 
 export function SongRow({
   playKey,
@@ -14,6 +14,7 @@ export function SongRow({
   previewUrl,
   trackViewUrl,
   showLinks = true,
+  overMedia = false,
 }: {
   playKey: string;
   trackName: string;
@@ -22,11 +23,23 @@ export function SongRow({
   previewUrl: string;
   trackViewUrl?: string | null;
   showLinks?: boolean;
+  /** Use clear Liquid Glass styling (35% dark dimming) when floating over a photo. */
+  overMedia?: boolean;
 }) {
   const { colors, isDark } = useTheme();
   const { current, toggle } = useAudio();
   const playing = current === playKey;
-  const playGlyphColor = playing ? (isDark ? colors.bg : '#FFFFFF') : colors.text;
+
+  const rowBg = overMedia ? MEDIA_GLASS_BG : colors.surfaceHigh;
+  const rowBorder = playing
+    ? colors.accent
+    : overMedia
+      ? MEDIA_GLASS_BORDER
+      : colors.border;
+  const titleColor = overMedia ? '#FFFFFF' : playing ? colors.accent : colors.text;
+  const artistColor = overMedia ? 'rgba(255,255,255,0.78)' : colors.textDim;
+  const playBg = playing ? colors.accent : overMedia ? 'rgba(255,255,255,0.20)' : colors.surface;
+  const playGlyph = playing ? (isDark || colors.accent === '#0A84FF' ? (colors.accent === '#0A84FF' || colors.accent === '#FF375F' || colors.accent === '#BF5AF2' ? '#FFFFFF' : '#000000') : '#FFFFFF') : overMedia ? '#FFFFFF' : colors.text;
 
   return (
     <View style={styles.wrap}>
@@ -34,11 +47,8 @@ export function SongRow({
         onPress={() => toggle(playKey, previewUrl)}
         style={({ pressed }) => [
           styles.row,
-          {
-            backgroundColor: colors.scrim,
-            borderColor: playing ? colors.accent : colors.borderStrong,
-          },
-          pressed && { opacity: 0.92, transform: [{ scale: 0.99 }] },
+          { backgroundColor: rowBg, borderColor: rowBorder },
+          pressed && { opacity: 0.9, transform: [{ scale: 0.985 }] },
         ]}
         accessibilityRole="button"
         accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${trackName} by ${artistName}`}
@@ -47,36 +57,28 @@ export function SongRow({
           <Image
             source={{ uri: artworkUrl }}
             cachePolicy="memory-disk"
-            style={[styles.art, { backgroundColor: colors.surfaceHigh, borderColor: colors.border }]}
+            style={[styles.art, { backgroundColor: 'rgba(255,255,255,0.08)', borderColor: overMedia ? MEDIA_GLASS_BORDER : colors.border }]}
           />
         ) : (
-          <View style={[styles.art, { backgroundColor: colors.surfaceHigh, borderColor: colors.border }]} />
+          <View style={[styles.art, { backgroundColor: 'rgba(255,255,255,0.08)', borderColor: overMedia ? MEDIA_GLASS_BORDER : colors.border }]} />
         )}
         <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={[styles.track, { color: playing ? colors.accent : colors.text }]}>
+          <Text numberOfLines={1} style={[styles.track, { color: titleColor }]}>
             {trackName}
           </Text>
-          <Text numberOfLines={1} style={[styles.artist, { color: colors.textDim }]}>
+          <Text numberOfLines={1} style={[styles.artist, { color: artistColor }]}>
             {artistName}
           </Text>
         </View>
-        <View
-          style={[
-            styles.playBtn,
-            {
-              backgroundColor: playing ? colors.accent : colors.surfaceHigh,
-              borderColor: playing ? colors.accent : colors.borderStrong,
-            },
-          ]}
-        >
+        <View style={[styles.playBtn, { backgroundColor: playBg }]}>
           {playing ? (
             <Svg width={14} height={14} viewBox="0 0 14 14">
-              <Rect x={2.5} y={2} width={3} height={10} rx={1} fill={playGlyphColor} />
-              <Rect x={8.5} y={2} width={3} height={10} rx={1} fill={playGlyphColor} />
+              <Rect x={2.5} y={2} width={3} height={10} rx={1} fill={playGlyph} />
+              <Rect x={8.5} y={2} width={3} height={10} rx={1} fill={playGlyph} />
             </Svg>
           ) : (
             <Svg width={14} height={14} viewBox="0 0 14 14">
-              <Path d="M4 2.2 L12 7 L4 11.8 Z" fill={playGlyphColor} />
+              <Path d="M4 2.2 L12 7 L4 11.8 Z" fill={playGlyph} />
             </Svg>
           )}
         </View>
@@ -87,24 +89,30 @@ export function SongRow({
             onPress={() => Linking.openURL(spotifySearchUrl(trackName, artistName))}
             style={({ pressed }) => [
               styles.linkChip,
-              { backgroundColor: colors.scrim, borderColor: colors.borderStrong },
+              {
+                backgroundColor: overMedia ? MEDIA_GLASS_BG : colors.surfaceHigh,
+                borderColor: overMedia ? MEDIA_GLASS_BORDER : colors.border,
+              },
               pressed && { opacity: 0.75 },
             ]}
             hitSlop={6}
           >
-            <Text style={[styles.link, { color: colors.text }]}>Spotify</Text>
+            <Text style={[styles.link, { color: overMedia ? '#FFFFFF' : colors.text }]}>Spotify</Text>
           </Pressable>
           {trackViewUrl ? (
             <Pressable
               onPress={() => Linking.openURL(trackViewUrl)}
               style={({ pressed }) => [
                 styles.linkChip,
-                { backgroundColor: colors.scrim, borderColor: colors.borderStrong },
+                {
+                  backgroundColor: overMedia ? MEDIA_GLASS_BG : colors.surfaceHigh,
+                  borderColor: overMedia ? MEDIA_GLASS_BORDER : colors.border,
+                },
                 pressed && { opacity: 0.75 },
               ]}
               hitSlop={6}
             >
-              <Text style={[styles.link, { color: colors.text }]}>Apple Music</Text>
+              <Text style={[styles.link, { color: overMedia ? '#FFFFFF' : colors.text }]}>Apple Music</Text>
             </Pressable>
           ) : null}
         </View>
@@ -121,29 +129,28 @@ const styles = StyleSheet.create({
     gap: space(3),
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: space(2),
-    paddingRight: space(3),
+    padding: 8,
+    paddingRight: 12,
   },
   art: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.sm,
+    width: 46,
+    height: 46,
+    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  track: { fontSize: 15, fontWeight: '600', letterSpacing: -0.1 },
+  track: { fontSize: 15, fontWeight: '600', letterSpacing: -0.2 },
   artist: { fontSize: 13, marginTop: 2 },
   playBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  links: { flexDirection: 'row', gap: space(2), paddingHorizontal: space(1) },
+  links: { flexDirection: 'row', gap: space(2), paddingHorizontal: 2 },
   linkChip: {
-    paddingHorizontal: space(3),
-    paddingVertical: space(1),
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },

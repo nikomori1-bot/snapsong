@@ -8,7 +8,7 @@ import { useTheme } from '../lib/theme';
 import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
 import { SongRow } from '../components/SongRow';
 import { Empty } from '../components/ui';
-import { radius, space } from '../theme';
+import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
 
 type Item = Post & { photoUrl?: string };
 
@@ -74,7 +74,12 @@ export function HistoryScreen({
       <FlatList
         data={posts}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ padding: space(4), gap: space(5), flexGrow: 1 }}
+        contentContainerStyle={{
+          padding: space(4),
+          paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
+          gap: space(5),
+          flexGrow: 1,
+        }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.accent} />}
         ListEmptyComponent={
           loading ? undefined : (

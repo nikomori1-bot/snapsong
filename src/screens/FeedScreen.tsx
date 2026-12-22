@@ -11,21 +11,23 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
 import { israelDate } from '../lib/israelTime';
 import { errorMessage, fetchCommentCounts, supabase, withPhotoUrls, type PostWithAuthor } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
-import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
+import { CommentsSheet } from '../components/CommentsSheet';
 import { SongRow } from '../components/SongRow';
 import { Avatar, Button, Empty } from '../components/ui';
-import { radius, space } from '../theme';
+import { MEDIA_GLASS_BG, MEDIA_GLASS_BORDER, TAB_BAR_CLEARANCE, radius, space } from '../theme';
 
 function FeedSlide({
   item,
   width,
   height,
   topInset,
+  bottomInset,
+  hasProgressBars,
   postedToday,
   isMine,
   isCurrent,
@@ -37,6 +39,8 @@ function FeedSlide({
   width: number;
   height: number;
   topInset: number;
+  bottomInset: number;
+  hasProgressBars: boolean;
   postedToday: boolean;
   isMine: boolean;
   isCurrent: boolean;
@@ -44,18 +48,17 @@ function FeedSlide({
   onOpenComments: () => void;
   onGoPost: () => void;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const [imgLoaded, setImgLoaded] = useState(false);
 
   return (
-    <View style={{ width, height, backgroundColor: colors.bg }}>
+    <View style={{ width, height, backgroundColor: '#000000' }}>
       {!imgLoaded ? (
         <View style={styles.loader}>
           <ActivityIndicator color={colors.accent} size="small" />
         </View>
       ) : null}
 
-      {/* Never use the song's album cover as a placeholder over the friend's photo. */}
       {item.photoUrl ? (
         <Image
           source={{ uri: item.photoUrl, cacheKey: item.photo_path }}
@@ -68,60 +71,105 @@ function FeedSlide({
         />
       ) : null}
 
-      {/* Top & bottom gradient scrims guarantee legibility on bright photos. */}
+      {/* Apple liquid-glass.md: subtle scrim keeps clear glass controls legible over bright photos. */}
       <View pointerEvents="none" style={styles.topScrim}>
-        <Svg width="100%" height={130} viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Svg width="100%" height={140} viewBox="0 0 100 140" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="topGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.bg} stopOpacity="0.78" />
-              <Stop offset="1" stopColor={colors.bg} stopOpacity="0" />
+              <Stop offset="0" stopColor="#000000" stopOpacity="0.58" />
+              <Stop offset="1" stopColor="#000000" stopOpacity="0" />
             </LinearGradient>
           </Defs>
-          <Rect x="0" y="0" width="100" height="130" fill="url(#topGrad)" />
+          <Rect x="0" y="0" width="100" height="140" fill="url(#topGrad)" />
         </Svg>
       </View>
       <View pointerEvents="none" style={styles.bottomScrim}>
-        <Svg width="100%" height={190} viewBox="0 0 100 190" preserveAspectRatio="none">
+        <Svg width="100%" height={240} viewBox="0 0 100 240" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="botGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.bg} stopOpacity="0" />
-              <Stop offset="1" stopColor={colors.bg} stopOpacity="0.90" />
+              <Stop offset="0" stopColor="#000000" stopOpacity="0" />
+              <Stop offset="1" stopColor="#000000" stopOpacity="0.72" />
             </LinearGradient>
           </Defs>
-          <Rect x="0" y="0" width="100" height="190" fill="url(#botGrad)" />
+          <Rect x="0" y="0" width="100" height="240" fill="url(#botGrad)" />
         </Svg>
       </View>
 
-      <View style={[styles.top, { paddingTop: topInset + space(3) }]}>
-        <View style={styles.authorRow}>
-          <Avatar url={item.author?.avatar_url} name={item.author?.display_name ?? '?'} size={38} />
-          <Text style={[styles.authorName, { color: colors.text }]} numberOfLines={1}>
+      {/* Top floating clear-glass author capsule + comment count pill */}
+      <View style={[styles.top, { top: topInset + (hasProgressBars ? 20 : 12) }]}>
+        <View style={styles.authorCapsule}>
+          <Avatar url={item.author?.avatar_url} name={item.author?.display_name ?? '?'} size={30} />
+          <Text style={styles.authorName} numberOfLines={1}>
             {item.author?.display_name ?? 'Friend'}
           </Text>
           {isMine ? (
-            <View style={[styles.youPill, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}>
-              <Text style={[styles.youText, { color: colors.accent }]}>You</Text>
+            <View style={[styles.youPill, { backgroundColor: colors.accent }]}>
+              <Text
+                style={[
+                  styles.youText,
+                  {
+                    color:
+                      colors.accent === '#0A84FF' || colors.accent === '#FF375F' || colors.accent === '#BF5AF2'
+                        ? '#FFFFFF'
+                        : '#000000',
+                  },
+                ]}
+              >
+                You
+              </Text>
             </View>
           ) : null}
         </View>
-        {!postedToday ? (
+
+        <View style={styles.topRight}>
+          {!postedToday ? (
+            <Pressable
+              onPress={onGoPost}
+              style={({ pressed }) => [
+                styles.postPill,
+                { backgroundColor: colors.accent },
+                pressed && { opacity: 0.85 },
+              ]}
+              hitSlop={6}
+            >
+              <Text
+                style={[
+                  styles.postText,
+                  {
+                    color:
+                      colors.accent === '#0A84FF' || colors.accent === '#FF375F' || colors.accent === '#BF5AF2'
+                        ? '#FFFFFF'
+                        : '#000000',
+                  },
+                ]}
+              >
+                + Post
+              </Text>
+            </Pressable>
+          ) : null}
+
           <Pressable
-            onPress={onGoPost}
-            style={({ pressed }) => [
-              styles.nudgePill,
-              { backgroundColor: colors.accent },
-              pressed && { opacity: 0.85 },
-            ]}
+            onPress={onOpenComments}
+            style={({ pressed }) => [styles.commentCapsule, pressed && { opacity: 0.78 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Comments (${commentCount})`}
+            hitSlop={6}
           >
-            <Text style={[styles.nudgeText, { color: isDark ? colors.bg : '#FFFFFF' }]}>+ Post</Text>
+            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+              <Path
+                d="M20 12c0 3.9-3.6 7-8 7-1.1 0-2.1-.2-3-.5L4 20l1.3-3.6A6.5 6.5 0 0 1 4 12c0-3.9 3.6-7 8-7s8 3.1 8 7Z"
+                stroke="#FFFFFF"
+                strokeWidth={2}
+                strokeLinejoin="round"
+              />
+            </Svg>
+            <Text style={styles.commentCount}>{commentCount}</Text>
           </Pressable>
-        ) : null}
+        </View>
       </View>
 
-      <View style={styles.bottom}>
-        <View style={styles.commentRow}>
-          <CommentButton count={commentCount} onPress={onOpenComments} compact />
-        </View>
+      {/* Floating clear-glass audio capsule resting cleanly above the floating tab bar */}
+      <View style={[styles.bottom, { bottom: Math.max(bottomInset, 12) + 74 }]}>
         <SongRow
           playKey={item.id}
           trackName={item.track_name}
@@ -129,6 +177,7 @@ function FeedSlide({
           artworkUrl={item.artwork_url}
           previewUrl={item.preview_url}
           trackViewUrl={item.track_view_url}
+          overMedia
         />
       </View>
     </View>
@@ -167,7 +216,6 @@ export function FeedScreen({
   const load = useCallback(async () => {
     setError(null);
     try {
-      // Include BOTH your own post and your friends' posts from today.
       const today = israelDate();
       const { data, error: qErr } = await supabase
         .from('posts')
@@ -183,7 +231,6 @@ export function FeedScreen({
       setPosts(hydrated);
       setCommentCounts(counts);
 
-      // Prefetch upcoming photos into memory/disk cache for instant swiping.
       const urls = hydrated.map((p) => p.photoUrl).filter((u): u is string => !!u);
       if (urls.length > 0) {
         Image.prefetch(urls, 'memory-disk').catch(() => {});
@@ -199,7 +246,6 @@ export function FeedScreen({
     if (active) load();
   }, [active, load, refreshKey]);
 
-  // Play the visible post's preview; stop when leaving the tab.
   useEffect(() => {
     const p = posts[visibleIndex];
     if (active && p) play(p.id, p.preview_url);
@@ -217,7 +263,7 @@ export function FeedScreen({
 
   if (loading) {
     return (
-      <View style={[styles.screen, styles.loader, { backgroundColor: colors.bg }]}>
+      <View style={[styles.screen, styles.loader, { backgroundColor: '#000000' }]}>
         <ActivityIndicator color={colors.accent} />
       </View>
     );
@@ -225,7 +271,7 @@ export function FeedScreen({
 
   if (error) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.bg }]}>
+      <View style={[styles.screen, { backgroundColor: colors.bg, paddingBottom: insets.bottom + TAB_BAR_CLEARANCE }]}>
         <Empty title="Couldn't load today's posts" body={error}>
           <Button label="Try again" onPress={load} variant="secondary" />
         </Empty>
@@ -235,7 +281,16 @@ export function FeedScreen({
 
   if (posts.length === 0) {
     return (
-      <View style={[styles.screen, { paddingTop: insets.top, backgroundColor: colors.bg }]}>
+      <View
+        style={[
+          styles.screen,
+          {
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
+            backgroundColor: colors.bg,
+          },
+        ]}
+      >
         <Empty
           title="No posts yet today"
           body="Posts reset at midnight Israel time. Share yours or add friends to get started."
@@ -250,7 +305,7 @@ export function FeedScreen({
 
   return (
     <View
-      style={[styles.screen, { backgroundColor: colors.bg }]}
+      style={[styles.screen, { backgroundColor: '#000000' }]}
       onLayout={(e) =>
         setPageSize({
           width: e.nativeEvent.layout.width,
@@ -280,6 +335,8 @@ export function FeedScreen({
             width={pageSize.width}
             height={pageSize.height}
             topInset={insets.top}
+            bottomInset={insets.bottom}
+            hasProgressBars={posts.length > 1}
             postedToday={postedToday}
             isMine={item.user_id === userId}
             isCurrent={Math.abs(index - visibleIndex) <= 1}
@@ -290,15 +347,18 @@ export function FeedScreen({
         )}
       />
 
+      {/* Stories-style horizontal progress bar */}
       {posts.length > 1 ? (
-        <View pointerEvents="none" style={[styles.dots, { top: insets.top + space(1) }]}>
+        <View pointerEvents="none" style={[styles.progressRow, { top: insets.top + 8 }]}>
           {posts.map((p, i) => (
             <View
               key={p.id}
               style={[
-                styles.dot,
-                { backgroundColor: i === visibleIndex ? colors.accent : 'rgba(244,242,238,0.35)' },
-                i === visibleIndex && styles.dotActive,
+                styles.progressSeg,
+                {
+                  backgroundColor:
+                    i === visibleIndex ? '#FFFFFF' : 'rgba(255,255,255,0.30)',
+                },
               ]}
             />
           ))}
@@ -332,57 +392,78 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  topScrim: { position: 'absolute', top: 0, left: 0, right: 0, height: 130 },
-  bottomScrim: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 190 },
+  topScrim: { position: 'absolute', top: 0, left: 0, right: 0, height: 140 },
+  bottomScrim: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 240 },
+  progressRow: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    gap: 5,
+  },
+  progressSeg: {
+    flex: 1,
+    height: 3.5,
+    borderRadius: 2,
+  },
   top: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    left: 14,
+    right: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: space(3),
-    paddingHorizontal: space(4),
+    gap: 10,
   },
-  authorRow: { flexDirection: 'row', alignItems: 'center', gap: space(2), flex: 1 },
+  authorCapsule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: MEDIA_GLASS_BG,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: MEDIA_GLASS_BORDER,
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingLeft: 4,
+    paddingRight: 12,
+    maxWidth: '62%',
+  },
   authorName: {
-    fontSize: 18,
+    color: '#FFFFFF',
+    fontSize: 15,
     fontWeight: '600',
     letterSpacing: -0.2,
-    textShadowColor: 'rgba(0,0,0,0.45)',
-    textShadowRadius: 8,
     flexShrink: 1,
   },
   youPill: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   youText: { fontSize: 11, fontWeight: '700' },
-  commentRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: space(2) },
-  bottom: { position: 'absolute', left: space(3), right: space(3), bottom: space(4) },
-  nudgePill: {
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  postPill: {
     borderRadius: radius.pill,
-    paddingHorizontal: space(3),
-    paddingVertical: space(2),
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  nudgeText: { fontSize: 13, fontWeight: '700' },
-  dots: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
+  postText: { fontSize: 12, fontWeight: '700' },
+  commentCapsule: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
     alignItems: 'center',
+    gap: 6,
+    backgroundColor: MEDIA_GLASS_BG,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: MEDIA_GLASS_BORDER,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 36,
   },
-  dot: {
-    width: 6,
-    height: 4,
-    borderRadius: 2,
-  },
-  dotActive: {
-    width: 18,
+  commentCount: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  bottom: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
   },
 });

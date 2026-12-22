@@ -19,7 +19,7 @@ import { errorMessage, supabase, type Profile } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { SettingsGearButton } from '../components/SettingsSheet';
 import { Avatar, Button } from '../components/ui';
-import { radius, space } from '../theme';
+import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
 
 export const FRIEND_LINK_PREFIX = 'snapsong://add/';
 
@@ -130,7 +130,7 @@ export function FriendsScreen({
       <FlatList
         data={friends}
         keyExtractor={(f) => f.id}
-        contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(8) }}
+        contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: insets.bottom + TAB_BAR_CLEARANCE }}
         keyboardShouldPersistTaps="handled"
         ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: colors.border }]} />}
         ListHeaderComponent={

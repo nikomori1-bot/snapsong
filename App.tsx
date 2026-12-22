@@ -18,40 +18,40 @@ import { HistoryCard, HistoryScreen } from './src/screens/HistoryScreen';
 import { FriendsScreen, addFriendByCode, parseFriendCode } from './src/screens/FriendsScreen';
 import { SettingsSheet } from './src/components/SettingsSheet';
 import { Button } from './src/components/ui';
-import { radius, space } from './src/theme';
+import { MEDIA_GLASS_BG, MEDIA_GLASS_BORDER, TAB_BAR_CLEARANCE, radius, space } from './src/theme';
 
 function TabIcon({ tab, color }: { tab: Tab; color: string }) {
   if (tab === 'feed') {
     return (
-      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-        <Rect x={4} y={3} width={16} height={18} rx={3.5} stroke={color} strokeWidth={1.8} />
-        <Circle cx={12} cy={10} r={2.5} stroke={color} strokeWidth={1.8} />
-        <Path d="M8.5 16.5h7" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+        <Rect x={4} y={3} width={16} height={18} rx={4} stroke={color} strokeWidth={1.9} />
+        <Circle cx={12} cy={10} r={2.5} stroke={color} strokeWidth={1.9} />
+        <Path d="M8.5 16.5h7" stroke={color} strokeWidth={1.9} strokeLinecap="round" />
       </Svg>
     );
   }
   if (tab === 'post') {
     return (
-      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-        <Rect x={3.5} y={3.5} width={17} height={17} rx={5} stroke={color} strokeWidth={1.8} />
-        <Path d="M12 8v8M8 12h8" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+        <Rect x={3.5} y={3.5} width={17} height={17} rx={5} stroke={color} strokeWidth={1.9} />
+        <Path d="M12 8v8M8 12h8" stroke={color} strokeWidth={1.9} strokeLinecap="round" />
       </Svg>
     );
   }
   if (tab === 'history') {
     return (
-      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-        <Circle cx={12} cy={12} r={8.5} stroke={color} strokeWidth={1.8} />
-        <Path d="M12 7.5V12l3 2" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+        <Circle cx={12} cy={12} r={8.5} stroke={color} strokeWidth={1.9} />
+        <Path d="M12 7.5V12l3 2" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
     );
   }
   return (
-    <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-      <Circle cx={9.5} cy={8.5} r={3.2} stroke={color} strokeWidth={1.8} />
-      <Path d="M3.5 19c0-2.8 2.7-4.8 6-4.8s6 2 6 4.8" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
-      <Circle cx={17} cy={9.5} r={2.2} stroke={color} strokeWidth={1.7} />
-      <Path d="M17.5 14.5c2 .3 3.5 1.8 3.5 3.8" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+      <Circle cx={9.5} cy={8.5} r={3.2} stroke={color} strokeWidth={1.9} />
+      <Path d="M3.5 19c0-2.8 2.7-4.8 6-4.8s6 2 6 4.8" stroke={color} strokeWidth={1.9} strokeLinecap="round" />
+      <Circle cx={17} cy={9.5} r={2.2} stroke={color} strokeWidth={1.8} />
+      <Path d="M17.5 14.5c2 .3 3.5 1.8 3.5 3.8" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -156,7 +156,6 @@ function Main({ userId }: { userId: string }) {
     return () => sub.remove();
   }, [loadMe, loadToday, userId]);
 
-  // Opening a snapsong://add/CODE link adds that friend.
   const url = ExpoLinking.useLinkingURL();
   useEffect(() => {
     if (!url || !url.includes('add/')) return;
@@ -184,10 +183,11 @@ function Main({ userId }: { userId: string }) {
 
   if (!me || todayPost === undefined) return <Splash />;
   const postedToday = !!todayPost;
+  const overMedia = tab === 'feed';
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.bg }]}>
-      <View style={{ flex: 1 }}>
+      <View style={styles.fill}>
         {tab === 'feed' && (
           <FeedScreen
             active
@@ -203,7 +203,11 @@ function Main({ userId }: { userId: string }) {
           (todayPost ? (
             <ScrollView
               style={[styles.fill, { backgroundColor: colors.bg }]}
-              contentContainerStyle={{ paddingTop: insets.top + space(3), paddingHorizontal: space(4), paddingBottom: space(6) }}
+              contentContainerStyle={{
+                paddingTop: insets.top + space(3),
+                paddingHorizontal: space(4),
+                paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
+              }}
             >
               <Text style={[styles.pageTitle, { color: colors.text }]}>Today</Text>
               <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(1), marginBottom: space(4) }}>
@@ -245,7 +249,7 @@ function Main({ userId }: { userId: string }) {
               styles.banner,
               {
                 top: insets.top + space(2),
-                backgroundColor: colors.surfaceHigh,
+                backgroundColor: colors.surface,
                 borderColor: colors.borderStrong,
               },
             ]}
@@ -262,37 +266,51 @@ function Main({ userId }: { userId: string }) {
         ) : null}
       </View>
 
-      <View
-        style={[
-          styles.tabs,
-          {
-            paddingBottom: insets.bottom + space(2),
-            backgroundColor: colors.surface,
-            borderTopColor: colors.border,
-          },
-        ]}
-      >
-        {TABS.map((t) => {
-          const selected = t.key === tab;
-          const needsPost = t.key === 'post' && !postedToday;
-          const tint = selected ? colors.accent : colors.textDim;
-          return (
-            <Pressable
-              key={t.key}
-              onPress={() => go(t.key)}
-              style={({ pressed }) => [styles.tab, pressed && { opacity: 0.7 }]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              accessibilityLabel={needsPost ? 'Post, not posted today' : t.label}
-            >
-              <View style={styles.iconWrap}>
-                <TabIcon tab={t.key} color={tint} />
-                {needsPost ? <View style={[styles.badgeDot, { backgroundColor: colors.danger }]} /> : null}
-              </View>
-              <Text style={[styles.tabLabel, { color: tint }]}>{t.label}</Text>
-            </Pressable>
-          );
-        })}
+      {/* Floating Apple Liquid Glass capsule tab bar */}
+      <View pointerEvents="box-none" style={[styles.tabWrap, { bottom: Math.max(insets.bottom, 12) }]}>
+        <View
+          style={[
+            styles.tabCapsule,
+            {
+              backgroundColor: overMedia ? MEDIA_GLASS_BG : colors.glass,
+              borderColor: overMedia ? MEDIA_GLASS_BORDER : colors.glassBorder,
+            },
+          ]}
+        >
+          {TABS.map((t) => {
+            const selected = t.key === tab;
+            const needsPost = t.key === 'post' && !postedToday;
+            const tint = selected
+              ? overMedia
+                ? '#FFFFFF'
+                : colors.accent
+              : overMedia
+                ? 'rgba(255,255,255,0.72)'
+                : colors.textDim;
+            return (
+              <Pressable
+                key={t.key}
+                onPress={() => go(t.key)}
+                style={({ pressed }) => [
+                  styles.tab,
+                  selected && {
+                    backgroundColor: overMedia ? 'rgba(255,255,255,0.18)' : colors.surfaceHigh,
+                  },
+                  pressed && { opacity: 0.78 },
+                ]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={needsPost ? 'Post, not posted today' : t.label}
+              >
+                <View style={styles.iconWrap}>
+                  <TabIcon tab={t.key} color={tint} />
+                  {needsPost ? <View style={[styles.badgeDot, { backgroundColor: colors.danger }]} /> : null}
+                </View>
+                <Text style={[styles.tabLabel, { color: tint }]}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
       <SettingsSheet
@@ -312,14 +330,34 @@ function Main({ userId }: { userId: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  pageTitle: { fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
-  tabs: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: space(2),
+  pageTitle: { fontSize: 32, fontWeight: '700', letterSpacing: -0.7 },
+  tabWrap: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
   },
-  tab: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: space(1) },
-  iconWrap: { position: 'relative', width: 24, height: 22, alignItems: 'center', justifyContent: 'center' },
+  tabCapsule: {
+    flexDirection: 'row',
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 5,
+    gap: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.28,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: 6,
+  },
+  iconWrap: { position: 'relative', width: 22, height: 21, alignItems: 'center', justifyContent: 'center' },
   badgeDot: {
     position: 'absolute',
     top: -1,
@@ -328,7 +366,7 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: 3.5,
   },
-  tabLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.2 },
+  tabLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.1 },
   banner: {
     position: 'absolute',
     left: space(3),
@@ -341,5 +379,10 @@ const styles = StyleSheet.create({
     paddingLeft: space(4),
     paddingRight: space(2),
     paddingVertical: space(2),
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
 });

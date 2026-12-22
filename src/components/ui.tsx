@@ -18,9 +18,10 @@ export function Button({
   variant?: 'primary' | 'secondary' | 'ghost';
   style?: ViewStyle;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const off = disabled || loading;
-  const primaryTextColor = isDark ? colors.bg : '#FFFFFF';
+  const darkTextOnAccent = colors.accent === '#FFB547' || colors.accent === '#34D399';
+  const primaryTextColor = darkTextOnAccent ? '#000000' : '#FFFFFF';
   return (
     <Pressable
       onPress={onPress}
