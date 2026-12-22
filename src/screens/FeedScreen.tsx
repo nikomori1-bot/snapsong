@@ -16,16 +16,18 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
 import { israelDate } from '../lib/israelTime';
 import { errorMessage, fetchCommentCounts, supabase, withPhotoUrls, type PostWithAuthor } from '../lib/supabase';
+import { useTheme } from '../lib/theme';
 import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
 import { SongRow } from '../components/SongRow';
 import { Avatar, Button, Empty } from '../components/ui';
-import { colors, radius, space, type } from '../theme';
+import { radius, space } from '../theme';
 
 function FeedSlide({
   item,
   height,
   topInset,
   postedToday,
+  isMine,
   isCurrent,
   commentCount,
   onOpenComments,
@@ -35,11 +37,13 @@ function FeedSlide({
   height: number;
   topInset: number;
   postedToday: boolean;
+  isMine: boolean;
   isCurrent: boolean;
   commentCount: number;
   onOpenComments: () => void;
   onGoPost: () => void;
 }) {
+  const { colors, isDark } = useTheme();
   const [imgLoaded, setImgLoaded] = useState(false);
 
   return (
@@ -68,8 +72,8 @@ function FeedSlide({
         <Svg width="100%" height={130} viewBox="0 0 100 130" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="topGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#0B0B0C" stopOpacity="0.72" />
-              <Stop offset="1" stopColor="#0B0B0C" stopOpacity="0" />
+              <Stop offset="0" stopColor={colors.bg} stopOpacity="0.78" />
+              <Stop offset="1" stopColor={colors.bg} stopOpacity="0" />
             </LinearGradient>
           </Defs>
           <Rect x="0" y="0" width="100" height="130" fill="url(#topGrad)" />
@@ -79,8 +83,8 @@ function FeedSlide({
         <Svg width="100%" height={190} viewBox="0 0 100 190" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="botGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#0B0B0C" stopOpacity="0" />
-              <Stop offset="1" stopColor="#0B0B0C" stopOpacity="0.88" />
+              <Stop offset="0" stopColor={colors.bg} stopOpacity="0" />
+              <Stop offset="1" stopColor={colors.bg} stopOpacity="0.90" />
             </LinearGradient>
           </Defs>
           <Rect x="0" y="0" width="100" height="190" fill="url(#botGrad)" />
@@ -90,16 +94,25 @@ function FeedSlide({
       <View style={[styles.top, { paddingTop: topInset + space(3) }]}>
         <View style={styles.authorRow}>
           <Avatar url={item.author?.avatar_url} name={item.author?.display_name ?? '?'} size={38} />
-          <Text style={[type.heading, styles.shadow]} numberOfLines={1}>
+          <Text style={[styles.authorName, { color: colors.text }]} numberOfLines={1}>
             {item.author?.display_name ?? 'Friend'}
           </Text>
+          {isMine ? (
+            <View style={[styles.youPill, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}>
+              <Text style={[styles.youText, { color: colors.accent }]}>You</Text>
+            </View>
+          ) : null}
         </View>
         {!postedToday ? (
           <Pressable
             onPress={onGoPost}
-            style={({ pressed }) => [styles.nudgePill, pressed && { opacity: 0.85 }]}
+            style={({ pressed }) => [
+              styles.nudgePill,
+              { backgroundColor: colors.accent },
+              pressed && { opacity: 0.85 },
+            ]}
           >
-            <Text style={styles.nudgeText}>+ Post</Text>
+            <Text style={[styles.nudgeText, { color: isDark ? colors.bg : '#FFFFFF' }]}>+ Post</Text>
           </Pressable>
         ) : null}
       </View>
@@ -124,16 +137,21 @@ function FeedSlide({
 export function FeedScreen({
   active,
   userId,
+  refreshKey,
   postedToday,
   onGoPost,
   onGoFriends,
+  onFriendAdded,
 }: {
   active: boolean;
   userId: string;
+  refreshKey: number;
   postedToday: boolean;
   onGoPost: () => void;
   onGoFriends: () => void;
+  onFriendAdded?: () => void;
 }) {
+  const { colors } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [pageHeight, setPageHeight] = useState(windowHeight);
@@ -150,13 +168,12 @@ export function FeedScreen({
     setError(null);
     if (isRefresh) setRefreshing(true);
     try {
-      // Compute today locally to skip an extra sequential RPC round-trip before loading posts.
+      // Include BOTH your own post and your friends' posts from today.
       const today = israelDate();
       const { data, error: qErr } = await supabase
         .from('posts')
         .select('*, author:profiles(display_name, avatar_url)')
         .eq('post_date', today)
-        .neq('user_id', userId)
         .order('created_at', { ascending: false });
       if (qErr) throw qErr;
       const raw = (data ?? []) as PostWithAuthor[];
@@ -178,11 +195,11 @@ export function FeedScreen({
       setLoading(false);
       setRefreshing(false);
     }
-  }, [userId]);
+  }, []);
 
   useEffect(() => {
     if (active) load(false);
-  }, [active, load]);
+  }, [active, load, refreshKey]);
 
   // Play the visible post's preview; stop when leaving the tab.
   useEffect(() => {
@@ -202,7 +219,7 @@ export function FeedScreen({
 
   if (loading) {
     return (
-      <View style={[styles.screen, styles.loader]}>
+      <View style={[styles.screen, styles.loader, { backgroundColor: colors.bg }]}>
         <ActivityIndicator color={colors.accent} />
       </View>
     );
@@ -210,7 +227,7 @@ export function FeedScreen({
 
   if (error) {
     return (
-      <View style={styles.screen}>
+      <View style={[styles.screen, { backgroundColor: colors.bg }]}>
         <Empty title="Couldn't load today's posts" body={error}>
           <Button label="Try again" onPress={() => load(true)} variant="secondary" />
         </Empty>
@@ -220,10 +237,10 @@ export function FeedScreen({
 
   if (posts.length === 0) {
     return (
-      <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <View style={[styles.screen, { paddingTop: insets.top, backgroundColor: colors.bg }]}>
         <Empty
-          title="Nothing from friends yet today"
-          body="Posts reset at midnight Israel time. Add friends with your code, or pull down to refresh."
+          title="No posts yet today"
+          body="Posts reset at midnight Israel time. Share yours or add friends to get started."
         >
           {!postedToday ? <Button label="Post yours" onPress={onGoPost} /> : null}
           <Button label="Add friends" onPress={onGoFriends} variant="secondary" style={{ marginTop: space(3) }} />
@@ -234,7 +251,10 @@ export function FeedScreen({
   }
 
   return (
-    <View style={styles.screen} onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}>
+    <View
+      style={[styles.screen, { backgroundColor: colors.bg }]}
+      onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}
+    >
       <FlatList
         data={posts}
         keyExtractor={(p) => p.id}
@@ -255,6 +275,7 @@ export function FeedScreen({
             height={pageHeight}
             topInset={insets.top}
             postedToday={postedToday}
+            isMine={item.user_id === userId}
             isCurrent={Math.abs(index - visibleIndex) <= 1}
             commentCount={commentCounts[item.id] ?? 0}
             onOpenComments={() => setActiveCommentPost(item)}
@@ -268,7 +289,11 @@ export function FeedScreen({
           {posts.map((p, i) => (
             <View
               key={p.id}
-              style={[styles.dot, i === visibleIndex && styles.dotActive]}
+              style={[
+                styles.dot,
+                { backgroundColor: i === visibleIndex ? colors.accent : 'rgba(244,242,238,0.35)' },
+                i === visibleIndex && styles.dotActive,
+              ]}
             />
           ))}
         </View>
@@ -281,13 +306,17 @@ export function FeedScreen({
         currentUserId={userId}
         onClose={() => setActiveCommentPost(null)}
         onCountChange={handleCountChange}
+        onFriendAdded={() => {
+          onFriendAdded?.();
+          load(false);
+        }}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1 },
   loader: {
     position: 'absolute',
     top: 0,
@@ -309,17 +338,30 @@ const styles = StyleSheet.create({
     gap: space(3),
     paddingHorizontal: space(4),
   },
-  authorRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), flex: 1 },
+  authorRow: { flexDirection: 'row', alignItems: 'center', gap: space(2), flex: 1 },
+  authorName: {
+    fontSize: 18,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+    textShadowColor: 'rgba(0,0,0,0.45)',
+    textShadowRadius: 8,
+    flexShrink: 1,
+  },
+  youPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  youText: { fontSize: 11, fontWeight: '700' },
   commentRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: space(2) },
   bottom: { position: 'absolute', left: space(3), right: space(3), bottom: space(4) },
-  shadow: { textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 8 },
   nudgePill: {
-    backgroundColor: colors.accent,
     borderRadius: radius.pill,
     paddingHorizontal: space(3),
     paddingVertical: space(2),
   },
-  nudgeText: { color: colors.bg, fontSize: 13, fontWeight: '700' },
+  nudgeText: { fontSize: 13, fontWeight: '700' },
   dots: {
     position: 'absolute',
     right: space(3),
@@ -331,10 +373,8 @@ const styles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 2.5,
-    backgroundColor: 'rgba(244,242,238,0.35)',
   },
   dotActive: {
     height: 16,
-    backgroundColor: colors.accent,
   },
 });

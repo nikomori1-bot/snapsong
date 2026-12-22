@@ -16,14 +16,16 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
 import { GOOGLE_WEB_CLIENT_ID } from '../config';
 import { errorMessage, supabase } from '../lib/supabase';
+import { useTheme } from '../lib/theme';
 import { Button } from '../components/ui';
-import { colors, radius, space, type } from '../theme';
+import { radius, space } from '../theme';
 
 if (GOOGLE_WEB_CLIENT_ID) {
   GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
 }
 
 export function SignInScreen() {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -123,9 +125,9 @@ export function SignInScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.screen}
+      style={[styles.screen, { backgroundColor: colors.bg }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+      keyboardVerticalOffset={0}
     >
       <ScrollView
         ref={scrollRef}
@@ -141,7 +143,12 @@ export function SignInScreen() {
         automaticallyAdjustKeyboardInsets
       >
         <View style={[styles.hero, keyboardOpen && styles.heroCompact]}>
-          <View style={styles.brandBadge}>
+          <View
+            style={[
+              styles.brandBadge,
+              { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+            ]}
+          >
             <Svg width={28} height={28} viewBox="0 0 32 32">
               <Circle cx={16} cy={16} r={12.5} stroke={colors.accent} strokeWidth={2} fill="none" />
               <Path
@@ -154,27 +161,55 @@ export function SignInScreen() {
               />
             </Svg>
           </View>
-          <Text style={[styles.logo, keyboardOpen && { fontSize: 34 }]}>snapsong</Text>
+          <Text style={[styles.logo, { color: colors.text }, keyboardOpen && { fontSize: 34 }]}>snapsong</Text>
           {!keyboardOpen ? (
-            <Text style={[type.body, styles.tagline]}>
+            <Text style={{ color: colors.textDim, fontSize: 15, marginTop: space(2), lineHeight: 22 }}>
               One photo and one song a day.{'\n'}Swipe through what your friends picked.
             </Text>
           ) : null}
         </View>
 
-        <View style={styles.card}>
-          <View style={styles.modeRow}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View
+            style={[
+              styles.modeRow,
+              { backgroundColor: colors.bg, borderColor: colors.border },
+            ]}
+          >
             <Pressable
               onPress={() => { setMode('signin'); setError(null); setNotice(null); }}
-              style={[styles.modeTab, mode === 'signin' && styles.modeTabActive]}
+              style={[
+                styles.modeTab,
+                mode === 'signin' && {
+                  backgroundColor: colors.surfaceHigh,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
             >
-              <Text style={[styles.modeText, mode === 'signin' && { color: colors.text }]}>Sign in</Text>
+              <Text style={[styles.modeText, { color: mode === 'signin' ? colors.text : colors.textDim }]}>
+                Sign in
+              </Text>
             </Pressable>
             <Pressable
               onPress={() => { setMode('signup'); setError(null); setNotice(null); }}
-              style={[styles.modeTab, mode === 'signup' && styles.modeTabActive]}
+              style={[
+                styles.modeTab,
+                mode === 'signup' && {
+                  backgroundColor: colors.surfaceHigh,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
             >
-              <Text style={[styles.modeText, mode === 'signup' && { color: colors.text }]}>Create account</Text>
+              <Text style={[styles.modeText, { color: mode === 'signup' ? colors.text : colors.textDim }]}>
+                Create account
+              </Text>
             </Pressable>
           </View>
 
@@ -190,7 +225,14 @@ export function SignInScreen() {
               placeholder="Your name"
               placeholderTextColor={colors.textDim}
               autoCapitalize="words"
-              style={[styles.input, focused === 'name' && styles.inputFocused]}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.bg,
+                  color: colors.text,
+                  borderColor: focused === 'name' ? colors.accent : colors.border,
+                },
+              ]}
             />
           ) : null}
 
@@ -207,7 +249,14 @@ export function SignInScreen() {
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
-            style={[styles.input, focused === 'email' && styles.inputFocused]}
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors.bg,
+                color: colors.text,
+                borderColor: focused === 'email' ? colors.accent : colors.border,
+              },
+            ]}
           />
 
           <TextInput
@@ -222,18 +271,25 @@ export function SignInScreen() {
             placeholderTextColor={colors.textDim}
             secureTextEntry
             autoCapitalize="none"
-            style={[styles.input, focused === 'password' && styles.inputFocused]}
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors.bg,
+                color: colors.text,
+                borderColor: focused === 'password' ? colors.accent : colors.border,
+              },
+            ]}
             onSubmitEditing={submitEmail}
           />
 
           {error ? (
-            <View style={styles.alertError}>
-              <Text style={styles.errorText}>{error}</Text>
+            <View style={[styles.alert, { backgroundColor: colors.dangerSoft }]}>
+              <Text style={{ color: colors.danger, fontSize: 13, lineHeight: 18 }}>{error}</Text>
             </View>
           ) : null}
           {notice ? (
-            <View style={styles.alertNotice}>
-              <Text style={styles.noticeText}>{notice}</Text>
+            <View style={[styles.alert, { backgroundColor: colors.accentSoft }]}>
+              <Text style={{ color: colors.accent, fontSize: 13, lineHeight: 18 }}>{notice}</Text>
             </View>
           ) : null}
 
@@ -248,9 +304,9 @@ export function SignInScreen() {
           {GOOGLE_WEB_CLIENT_ID ? (
             <>
               <View style={styles.dividerRow}>
-                <View style={styles.divider} />
-                <Text style={type.caption}>OR</Text>
-                <View style={styles.divider} />
+                <View style={[styles.divider, { backgroundColor: colors.borderStrong }]} />
+                <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '500' }}>OR</Text>
+                <View style={[styles.divider, { backgroundColor: colors.borderStrong }]} />
               </View>
               <Button
                 label="Continue with Google"
@@ -268,7 +324,7 @@ export function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1 },
   scroll: {
     flexGrow: 1,
     justifyContent: 'space-between',
@@ -280,29 +336,22 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: space(4),
   },
-  logo: { fontSize: 42, fontWeight: '800', color: colors.text, letterSpacing: -1.6 },
-  tagline: { color: colors.textDim, marginTop: space(2), lineHeight: 22 },
+  logo: { fontSize: 42, fontWeight: '800', letterSpacing: -1.6 },
   card: {
     gap: space(3),
-    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     padding: space(4),
   },
   modeRow: {
     flexDirection: 'row',
-    backgroundColor: colors.bg,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     padding: 4,
     marginBottom: space(1),
   },
@@ -313,39 +362,19 @@ const styles = StyleSheet.create({
     paddingVertical: space(2),
     borderRadius: radius.sm,
   },
-  modeTabActive: {
-    backgroundColor: colors.surfaceHigh,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
-  },
-  modeText: { color: colors.textDim, fontSize: 14, fontWeight: '600' },
+  modeText: { fontSize: 14, fontWeight: '600' },
   input: {
-    backgroundColor: colors.bg,
-    color: colors.text,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: space(4),
     minHeight: 50,
     fontSize: 16,
   },
-  inputFocused: {
-    borderColor: colors.accent,
-  },
-  alertError: {
-    backgroundColor: colors.dangerSoft,
+  alert: {
     borderRadius: radius.sm,
     paddingHorizontal: space(3),
     paddingVertical: space(2),
   },
-  errorText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
-  alertNotice: {
-    backgroundColor: colors.accentSoft,
-    borderRadius: radius.sm,
-    paddingHorizontal: space(3),
-    paddingVertical: space(2),
-  },
-  noticeText: { color: colors.accent, fontSize: 13, lineHeight: 18 },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), marginVertical: space(1) },
-  divider: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.borderStrong },
+  divider: { flex: 1, height: StyleSheet.hairlineWidth },
 });

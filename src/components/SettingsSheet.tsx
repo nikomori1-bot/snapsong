@@ -1,0 +1,487 @@
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { File } from 'expo-file-system';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
+import {
+  getNotifPrefs,
+  registerPushToken,
+  scheduleReminders,
+  setNotifPrefs,
+  setupNotifications,
+  unregisterPushToken,
+  type NotifPrefs,
+} from '../lib/notifications';
+import { errorMessage, supabase, type Profile } from '../lib/supabase';
+import { useTheme } from '../lib/theme';
+import { THEMES, radius, space } from '../theme';
+import { Avatar, Button } from './ui';
+
+export function SettingsGearButton({ onPress }: { onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel="Settings"
+      style={({ pressed }) => [
+        styles.gearBtn,
+        {
+          backgroundColor: colors.surfaceHigh,
+          borderColor: colors.borderStrong,
+        },
+        pressed && { opacity: 0.75 },
+      ]}
+    >
+      <Svg width={19} height={19} viewBox="0 0 24 24" fill="none">
+        <Circle cx={12} cy={12} r={3.2} stroke={colors.text} strokeWidth={1.9} />
+        <Path
+          d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+          stroke={colors.text}
+          strokeWidth={1.7}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </Pressable>
+  );
+}
+
+export function SettingsSheet({
+  visible,
+  me,
+  postedToday,
+  onClose,
+  onProfileUpdated,
+  onSignOut,
+}: {
+  visible: boolean;
+  me: Profile;
+  postedToday: boolean;
+  onClose: () => void;
+  onProfileUpdated: (next: Profile) => void;
+  onSignOut: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { colors, themeId, setThemeId } = useTheme();
+  const [name, setName] = useState(me.display_name);
+  const [savingName, setSavingName] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [prefs, setPrefs] = useState<NotifPrefs>({ dailyReminder: true, friendAlerts: true });
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+
+  useEffect(() => {
+    if (visible) {
+      setName(me.display_name);
+      setMsg(null);
+      getNotifPrefs().then(setPrefs);
+    }
+  }, [visible, me.display_name]);
+
+  async function saveName() {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setMsg({ text: 'Display name cannot be empty.', ok: false });
+      return;
+    }
+    setSavingName(true);
+    setMsg(null);
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({ display_name: trimmed })
+        .eq('id', me.id)
+        .select('*')
+        .single();
+      if (error) throw error;
+      onProfileUpdated(data as Profile);
+      setMsg({ text: 'Name updated.', ok: true });
+    } catch (e) {
+      setMsg({ text: errorMessage(e), ok: false });
+    } finally {
+      setSavingName(false);
+    }
+  }
+
+  async function changeAvatar() {
+    setMsg(null);
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setMsg({ text: 'Photo access is needed to set a profile picture.', ok: false });
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
+    if (res.canceled || !res.assets[0]) return;
+
+    setUploadingAvatar(true);
+    try {
+      const rendered = await ImageManipulator.manipulate(res.assets[0].uri)
+        .resize({ width: 256 })
+        .renderAsync();
+      const saved = await rendered.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+      const bytes = await new File(saved.uri).arrayBuffer();
+
+      const path = `${me.id}/avatar-${Date.now()}.jpg`;
+      const { error: upErr } = await supabase.storage
+        .from('avatars')
+        .upload(path, bytes, { contentType: 'image/jpeg', upsert: false });
+      if (upErr) throw upErr;
+
+      const { data: pub } = supabase.storage.from('avatars').getPublicUrl(path);
+      const { data, error: updErr } = await supabase
+        .from('profiles')
+        .update({ avatar_url: pub.publicUrl })
+        .eq('id', me.id)
+        .select('*')
+        .single();
+      if (updErr) throw updErr;
+      onProfileUpdated(data as Profile);
+      setMsg({ text: 'Profile picture updated.', ok: true });
+    } catch (e) {
+      setMsg({ text: errorMessage(e), ok: false });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function toggleReminder(val: boolean) {
+    const next = { ...prefs, dailyReminder: val };
+    setPrefs(next);
+    await setNotifPrefs(next);
+    if (val) {
+      const ok = await setupNotifications();
+      if (!ok) {
+        setMsg({ text: 'Enable notifications in Android Settings to get reminders.', ok: false });
+        return;
+      }
+    }
+    await scheduleReminders(postedToday);
+  }
+
+  async function toggleFriendAlerts(val: boolean) {
+    const next = { ...prefs, friendAlerts: val };
+    setPrefs(next);
+    await setNotifPrefs(next);
+    if (val) {
+      const ok = await setupNotifications();
+      if (ok) await registerPushToken(me.id);
+      else setMsg({ text: 'Enable notifications in Android Settings to get alerts.', ok: false });
+    } else {
+      await unregisterPushToken(me.id);
+    }
+  }
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'padding'} style={styles.backdrop}>
+        <Pressable style={styles.backdropTap} onPress={onClose} />
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.borderStrong,
+              paddingBottom: Math.max(insets.bottom, space(4)),
+            },
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: colors.borderStrong }]} />
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
+            <Pressable onPress={onClose} hitSlop={10}>
+              <Text style={[styles.doneText, { color: colors.accent }]}>Done</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingVertical: space(4), gap: space(5) }}
+          >
+            {/* Profile */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: colors.textDim }]}>PROFILE</Text>
+              <View style={[styles.card, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+                <View style={styles.avatarRow}>
+                  <Pressable onPress={changeAvatar} disabled={uploadingAvatar}>
+                    <Avatar url={me.avatar_url} name={me.display_name} size={60} />
+                    {uploadingAvatar ? (
+                      <View style={styles.avatarBusy}>
+                        <ActivityIndicator color={colors.accent} size="small" />
+                      </View>
+                    ) : null}
+                  </Pressable>
+                  <View style={{ flex: 1, gap: space(1) }}>
+                    <Text style={[styles.itemTitle, { color: colors.text }]}>{me.display_name}</Text>
+                    <Pressable onPress={changeAvatar} disabled={uploadingAvatar}>
+                      <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>
+                        {uploadingAvatar ? 'Uploading...' : 'Change profile picture'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                <Text style={[styles.smallLabel, { color: colors.textDim }]}>Display name</Text>
+                <View style={styles.nameRow}>
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="Your name"
+                    placeholderTextColor={colors.textDim}
+                    maxLength={32}
+                    style={[
+                      styles.input,
+                      {
+                        backgroundColor: colors.surface,
+                        color: colors.text,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    onSubmitEditing={saveName}
+                  />
+                  <Button
+                    label="Save"
+                    onPress={saveName}
+                    loading={savingName}
+                    disabled={!name.trim() || name.trim() === me.display_name}
+                    style={{ minHeight: 46, paddingHorizontal: space(4) }}
+                  />
+                </View>
+              </View>
+            </View>
+
+            {msg ? (
+              <View
+                style={[
+                  styles.msgBox,
+                  { backgroundColor: msg.ok ? colors.accentSoft : colors.dangerSoft },
+                ]}
+              >
+                <Text style={{ color: msg.ok ? colors.accent : colors.danger, fontSize: 13 }}>
+                  {msg.text}
+                </Text>
+              </View>
+            ) : null}
+
+            {/* Themes */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: colors.textDim }]}>THEME COLORWAY</Text>
+              <View style={styles.themeGrid}>
+                {THEMES.map((t) => {
+                  const active = t.id === themeId;
+                  return (
+                    <Pressable
+                      key={t.id}
+                      onPress={() => setThemeId(t.id)}
+                      style={({ pressed }) => [
+                        styles.themeTile,
+                        {
+                          backgroundColor: t.colors.surface,
+                          borderColor: active ? t.swatch : colors.border,
+                          borderWidth: active ? 2 : StyleSheet.hairlineWidth,
+                        },
+                        pressed && { opacity: 0.85 },
+                      ]}
+                    >
+                      <View style={[styles.swatch, { backgroundColor: t.swatch }]} />
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.themeName, { color: t.colors.text }]}
+                      >
+                        {t.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Notifications */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: colors.textDim }]}>NOTIFICATIONS</Text>
+              <View style={[styles.card, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+                <View style={styles.toggleRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.itemTitle, { color: colors.text }]}>Daily reminder</Text>
+                    <Text style={[styles.itemDesc, { color: colors.textDim }]}>
+                      10:00 AM Israel time if you haven't posted yet
+                    </Text>
+                  </View>
+                  <Switch
+                    value={prefs.dailyReminder}
+                    onValueChange={toggleReminder}
+                    trackColor={{ false: colors.surfaceHigh, true: colors.accent }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.toggleRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.itemTitle, { color: colors.text }]}>Friend posted alerts</Text>
+                    <Text style={[styles.itemDesc, { color: colors.textDim }]}>
+                      Push notification when a friend shares today
+                    </Text>
+                  </View>
+                  <Switch
+                    value={prefs.friendAlerts}
+                    onValueChange={toggleFriendAlerts}
+                    trackColor={{ false: colors.surfaceHigh, true: colors.accent }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+              </View>
+            </View>
+
+            <Button
+              label="Sign out"
+              variant="secondary"
+              onPress={() => {
+                onClose();
+                onSignOut();
+              }}
+            />
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  gearBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.58)',
+    justifyContent: 'flex-end',
+  },
+  backdropTap: { flex: 1 },
+  sheet: {
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    maxHeight: '88%',
+    paddingHorizontal: space(4),
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    marginTop: space(2),
+    marginBottom: space(2),
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: space(3),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  title: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
+  doneText: { fontSize: 15, fontWeight: '600' },
+  section: { gap: space(2) },
+  sectionLabel: { fontSize: 12, fontWeight: '600', letterSpacing: 0.6, paddingHorizontal: space(1) },
+  card: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space(4),
+    gap: space(3),
+  },
+  avatarRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
+  avatarBusy: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 30,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  divider: { height: StyleSheet.hairlineWidth },
+  smallLabel: { fontSize: 12, fontWeight: '500' },
+  nameRow: { flexDirection: 'row', gap: space(2), alignItems: 'center' },
+  input: {
+    flex: 1,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: space(3),
+    minHeight: 46,
+    fontSize: 15,
+  },
+  msgBox: {
+    borderRadius: radius.sm,
+    paddingHorizontal: space(3),
+    paddingVertical: space(2),
+  },
+  themeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space(2),
+  },
+  themeTile: {
+    width: '48.5%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(2),
+    borderRadius: radius.md,
+    paddingHorizontal: space(3),
+    paddingVertical: space(3),
+  },
+  swatch: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+  },
+  themeName: {
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+  },
+  itemTitle: { fontSize: 15, fontWeight: '600' },
+  itemDesc: { fontSize: 12, marginTop: 2, lineHeight: 16 },
+});

@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
-import { colors, radius, space, type } from '../theme';
+import { useTheme } from '../lib/theme';
+import { radius, space } from '../theme';
 
 export function Button({
   label,
@@ -17,7 +18,9 @@ export function Button({
   variant?: 'primary' | 'secondary' | 'ghost';
   style?: ViewStyle;
 }) {
+  const { colors, isDark } = useTheme();
   const off = disabled || loading;
+  const primaryTextColor = isDark ? colors.bg : '#FFFFFF';
   return (
     <Pressable
       onPress={onPress}
@@ -26,8 +29,12 @@ export function Button({
       accessibilityState={{ disabled: off }}
       style={({ pressed }) => [
         styles.button,
-        variant === 'primary' && styles.primary,
-        variant === 'secondary' && styles.secondary,
+        variant === 'primary' && { backgroundColor: colors.accent },
+        variant === 'secondary' && {
+          backgroundColor: colors.surfaceHigh,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.borderStrong,
+        },
         variant === 'ghost' && styles.ghost,
         off && styles.disabled,
         pressed && !off && styles.pressed,
@@ -35,12 +42,13 @@ export function Button({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? colors.bg : colors.text} />
+        <ActivityIndicator color={variant === 'primary' ? primaryTextColor : colors.text} />
       ) : (
         <Text
           style={[
             styles.buttonText,
-            variant === 'primary' && { color: colors.bg, fontWeight: '700' },
+            { color: colors.text },
+            variant === 'primary' && { color: primaryTextColor, fontWeight: '700' },
             variant === 'ghost' && { color: colors.textDim },
           ]}
         >
@@ -52,10 +60,36 @@ export function Button({
 }
 
 export function Avatar({ url, name, size = 36 }: { url?: string | null; name: string; size?: number }) {
+  const { colors } = useTheme();
   const r = { width: size, height: size, borderRadius: size / 2 };
-  if (url) return <Image source={{ uri: url }} style={[r, styles.avatarImg]} />;
+  if (url) {
+    return (
+      <Image
+        source={{ uri: url }}
+        cachePolicy="memory-disk"
+        style={[
+          r,
+          {
+            backgroundColor: colors.surfaceHigh,
+            borderWidth: 1,
+            borderColor: colors.borderStrong,
+          },
+        ]}
+      />
+    );
+  }
   return (
-    <View style={[r, styles.avatarFallback]}>
+    <View
+      style={[
+        r,
+        styles.avatarFallback,
+        {
+          backgroundColor: colors.surfaceHigh,
+          borderWidth: 1,
+          borderColor: colors.borderStrong,
+        },
+      ]}
+    >
       <Text style={{ color: colors.accent, fontWeight: '700', fontSize: size * 0.42 }}>
         {name.trim().charAt(0).toUpperCase() || '?'}
       </Text>
@@ -64,10 +98,11 @@ export function Avatar({ url, name, size = 36 }: { url?: string | null; name: st
 }
 
 export function Empty({ title, body, children }: { title: string; body?: string; children?: React.ReactNode }) {
+  const { colors } = useTheme();
   return (
     <View style={styles.empty}>
-      <Text style={[type.heading, { textAlign: 'center' }]}>{title}</Text>
-      {body ? <Text style={[type.small, { textAlign: 'center', marginTop: space(2), maxWidth: 280 }]}>{body}</Text> : null}
+      <Text style={[styles.emptyTitle, { color: colors.text }]}>{title}</Text>
+      {body ? <Text style={[styles.emptyBody, { color: colors.textDim }]}>{body}</Text> : null}
       {children ? <View style={{ marginTop: space(6), alignSelf: 'stretch' }}>{children}</View> : null}
     </View>
   );
@@ -81,27 +116,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primary: { backgroundColor: colors.accent },
-  secondary: {
-    backgroundColor: colors.surfaceHigh,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
-  },
   ghost: { backgroundColor: 'transparent', minHeight: 42 },
   disabled: { opacity: 0.4 },
   pressed: { transform: [{ scale: 0.975 }], opacity: 0.88 },
-  buttonText: { color: colors.text, fontSize: 15, fontWeight: '600', letterSpacing: -0.1 },
-  avatarImg: {
-    backgroundColor: colors.surfaceHigh,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  avatarFallback: {
-    backgroundColor: colors.surfaceHigh,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  buttonText: { fontSize: 15, fontWeight: '600', letterSpacing: -0.1 },
+  avatarFallback: { alignItems: 'center', justifyContent: 'center' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space(8) },
+  emptyTitle: { fontSize: 18, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
+  emptyBody: { fontSize: 13, lineHeight: 18, textAlign: 'center', marginTop: space(2), maxWidth: 280 },
 });

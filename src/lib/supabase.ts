@@ -95,6 +95,12 @@ export async function withPhotoUrls<T extends Post>(posts: T[]): Promise<(T & { 
   return posts.map((p) => ({ ...p, photoUrl: signedUrlCache.get(p.photo_path)?.url }));
 }
 
+export async function addFriendById(targetId: string): Promise<Profile> {
+  const { data, error } = await supabase.rpc('add_friend_by_id', { target_id: targetId });
+  if (error) throw error;
+  return data as Profile;
+}
+
 export function errorMessage(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
   return 'Something went wrong';

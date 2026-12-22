@@ -4,14 +4,26 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatDay } from '../lib/israelTime';
 import { errorMessage, fetchCommentCounts, supabase, withPhotoUrls, type Post } from '../lib/supabase';
+import { useTheme } from '../lib/theme';
 import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
 import { SongRow } from '../components/SongRow';
 import { Empty } from '../components/ui';
-import { colors, radius, space, type } from '../theme';
+import { radius, space } from '../theme';
 
 type Item = Post & { photoUrl?: string };
 
-export function HistoryScreen({ active, userId, refreshKey }: { active: boolean; userId: string; refreshKey: number }) {
+export function HistoryScreen({
+  active,
+  userId,
+  refreshKey,
+  onFriendAdded,
+}: {
+  active: boolean;
+  userId: string;
+  refreshKey: number;
+  onFriendAdded?: () => void;
+}) {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [posts, setPosts] = useState<Item[]>([]);
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
@@ -52,10 +64,10 @@ export function HistoryScreen({ active, userId, refreshKey }: { active: boolean;
   }, []);
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + space(3) }]}>
+    <View style={[styles.screen, { paddingTop: insets.top + space(3), backgroundColor: colors.bg }]}>
       <View style={styles.header}>
-        <Text style={type.title}>History</Text>
-        <Text style={[type.small, { marginTop: space(1) }]}>
+        <Text style={[styles.title, { color: colors.text }]}>History</Text>
+        <Text style={[styles.subtitle, { color: colors.textDim }]}>
           {posts.length} {posts.length === 1 ? 'day' : 'days'} shared
         </Text>
       </View>
@@ -63,7 +75,7 @@ export function HistoryScreen({ active, userId, refreshKey }: { active: boolean;
         data={posts}
         keyExtractor={(p) => p.id}
         contentContainerStyle={{ padding: space(4), gap: space(5), flexGrow: 1 }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.text} />}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.accent} />}
         ListEmptyComponent={
           loading ? undefined : (
             <Empty
@@ -88,6 +100,7 @@ export function HistoryScreen({ active, userId, refreshKey }: { active: boolean;
         currentUserId={userId}
         onClose={() => setActiveCommentPost(null)}
         onCountChange={handleCountChange}
+        onFriendAdded={onFriendAdded}
       />
     </View>
   );
@@ -102,15 +115,16 @@ export function HistoryCard({
   commentCount?: number;
   onOpenComments?: () => void;
 }) {
+  const { colors } = useTheme();
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <View style={styles.cardHeader}>
-        <Text style={styles.date}>{formatDay(post.post_date)}</Text>
+        <Text style={[styles.date, { color: colors.textDim }]}>{formatDay(post.post_date)}</Text>
         {onOpenComments ? (
           <CommentButton count={commentCount} onPress={onOpenComments} compact />
         ) : null}
       </View>
-      <View style={styles.photo}>
+      <View style={[styles.photo, { backgroundColor: colors.bg, borderColor: colors.border }]}>
         {post.photoUrl ? (
           <Image
             source={{ uri: post.photoUrl, cacheKey: post.photo_path }}
@@ -134,14 +148,14 @@ export function HistoryCard({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1 },
   header: { paddingHorizontal: space(4), paddingBottom: space(1) },
+  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
+  subtitle: { fontSize: 13, marginTop: space(1) },
   card: {
     gap: space(3),
-    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     padding: space(3),
   },
   cardHeader: {
@@ -150,7 +164,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   date: {
-    color: colors.textDim,
     fontSize: 13,
     fontWeight: '600',
     letterSpacing: 0.3,
@@ -162,8 +175,6 @@ const styles = StyleSheet.create({
     aspectRatio: 4 / 5,
     borderRadius: radius.md,
     overflow: 'hidden',
-    backgroundColor: colors.bg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
 });

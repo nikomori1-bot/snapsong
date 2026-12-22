@@ -16,8 +16,10 @@ import QRCode from 'react-native-qrcode-svg';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage, supabase, type Profile } from '../lib/supabase';
+import { useTheme } from '../lib/theme';
+import { SettingsGearButton } from '../components/SettingsSheet';
 import { Avatar, Button } from '../components/ui';
-import { colors, radius, space, type } from '../theme';
+import { radius, space } from '../theme';
 
 export const FRIEND_LINK_PREFIX = 'snapsong://add/';
 
@@ -39,13 +41,16 @@ export function FriendsScreen({
   active,
   me,
   refreshKey,
+  onOpenSettings,
   onSignOut,
 }: {
   active: boolean;
   me: Profile;
   refreshKey: number;
+  onOpenSettings: () => void;
   onSignOut: () => void;
 }) {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [friends, setFriends] = useState<Profile[]>([]);
   const [code, setCode] = useState('');
@@ -119,7 +124,7 @@ export function FriendsScreen({
 
   return (
     <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: insets.top + space(3) }]}
+      style={[styles.screen, { paddingTop: insets.top + space(3), backgroundColor: colors.bg }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <FlatList
@@ -127,18 +132,44 @@ export function FriendsScreen({
         keyExtractor={(f) => f.id}
         contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(8) }}
         keyboardShouldPersistTaps="handled"
-        ItemSeparatorComponent={() => <View style={styles.sep} />}
+        ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: colors.border }]} />}
         ListHeaderComponent={
           <View>
-            <Text style={type.title}>Friends</Text>
+            <View style={styles.topRow}>
+              <Text style={[styles.title, { color: colors.text }]}>Friends</Text>
+              <SettingsGearButton onPress={onOpenSettings} />
+            </View>
 
-            <View style={styles.card}>
+            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={styles.meHeader}>
+                <Avatar url={me.avatar_url} name={me.display_name} size={42} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.meName, { color: colors.text }]} numberOfLines={1}>
+                    {me.display_name}
+                  </Text>
+                  <Pressable onPress={onOpenSettings} hitSlop={6}>
+                    <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '600' }}>
+                      Edit name & photo
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
               <View style={styles.qr}>
                 <QRCode value={link} size={148} backgroundColor="#FFFFFF" color="#0B0B0C" />
               </View>
-              <Text style={type.caption}>YOUR FRIEND CODE</Text>
-              <View style={styles.codePill}>
-                <Text selectable style={styles.code}>{me.friend_code}</Text>
+              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '500', letterSpacing: 0.4 }}>
+                YOUR FRIEND CODE
+              </Text>
+              <View
+                style={[
+                  styles.codePill,
+                  { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+                ]}
+              >
+                <Text selectable style={[styles.code, { color: colors.accent }]}>
+                  {me.friend_code}
+                </Text>
               </View>
               <Button
                 label="Share invite"
@@ -152,7 +183,7 @@ export function FriendsScreen({
               />
             </View>
 
-            <Text style={[type.heading, { marginTop: space(6) }]}>Add a friend</Text>
+            <Text style={[styles.heading, { color: colors.text, marginTop: space(6) }]}>Add a friend</Text>
             <View style={styles.addRow}>
               <TextInput
                 value={code}
@@ -163,21 +194,33 @@ export function FriendsScreen({
                 placeholderTextColor={colors.textDim}
                 autoCapitalize="characters"
                 autoCorrect={false}
-                style={[styles.input, focused && styles.inputFocused]}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.surface,
+                    color: colors.text,
+                    borderColor: focused ? colors.accent : colors.border,
+                  },
+                ]}
                 onSubmitEditing={() => add(code)}
               />
               <Button label="Add" onPress={() => add(code)} loading={busy} disabled={!code.trim()} />
             </View>
             <Button label="Scan a QR code" variant="secondary" onPress={openScanner} style={{ marginTop: space(3) }} />
             {message ? (
-              <View style={[styles.alert, message.ok ? styles.alertOk : styles.alertErr]}>
+              <View
+                style={[
+                  styles.alert,
+                  { backgroundColor: message.ok ? colors.accentSoft : colors.dangerSoft },
+                ]}
+              >
                 <Text style={[styles.message, { color: message.ok ? colors.accent : colors.danger }]}>
                   {message.text}
                 </Text>
               </View>
             ) : null}
 
-            <Text style={[type.heading, { marginTop: space(6), marginBottom: space(2) }]}>
+            <Text style={[styles.heading, { color: colors.text, marginTop: space(6), marginBottom: space(2) }]}>
               {friends.length ? `Your friends (${friends.length})` : 'No friends added yet'}
             </Text>
           </View>
@@ -188,15 +231,15 @@ export function FriendsScreen({
             style={({ pressed }) => [styles.friend, pressed && { opacity: 0.7 }]}
           >
             <Avatar url={item.avatar_url} name={item.display_name} size={42} />
-            <Text style={[type.body, { flex: 1, fontWeight: '500' }]} numberOfLines={1}>
+            <Text style={{ color: colors.text, fontSize: 15, fontWeight: '500', flex: 1 }} numberOfLines={1}>
               {item.display_name}
             </Text>
-            <Text style={type.caption}>Hold to remove</Text>
+            <Text style={{ color: colors.textDim, fontSize: 12 }}>Hold to remove</Text>
           </Pressable>
         )}
         ListFooterComponent={
-          <View style={styles.footer}>
-            <Text style={type.small}>Signed in as {me.display_name}</Text>
+          <View style={[styles.footer, { borderTopColor: colors.border }]}>
+            <Text style={{ color: colors.textDim, fontSize: 13 }}>Signed in as {me.display_name}</Text>
             <Button label="Sign out" variant="ghost" onPress={onSignOut} />
           </View>
         }
@@ -216,7 +259,7 @@ export function FriendsScreen({
             }}
           />
           <View style={[styles.scanFooter, { paddingBottom: insets.bottom + space(6) }]}>
-            <Text style={[type.body, { textAlign: 'center', marginBottom: space(4) }]}>
+            <Text style={{ color: '#F4F2EE', fontSize: 15, textAlign: 'center', marginBottom: space(4) }}>
               Point at a friend's Snapsong QR code
             </Text>
             <Button label="Cancel" variant="secondary" onPress={() => setScanning(false)} />
@@ -228,53 +271,53 @@ export function FriendsScreen({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
+  heading: { fontSize: 18, fontWeight: '600', letterSpacing: -0.2 },
   card: {
-    marginTop: space(5),
-    backgroundColor: colors.surface,
+    marginTop: space(4),
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     padding: space(5),
     alignItems: 'center',
     gap: space(2),
   },
+  meHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+    alignSelf: 'stretch',
+    marginBottom: space(2),
+  },
+  meName: { fontSize: 16, fontWeight: '600' },
   qr: { padding: space(3), backgroundColor: '#FFFFFF', borderRadius: radius.md, marginBottom: space(2) },
   codePill: {
-    backgroundColor: colors.accentSoft,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,181,71,0.35)',
     paddingHorizontal: space(5),
     paddingVertical: space(2),
     marginBottom: space(1),
   },
-  code: { color: colors.accent, fontSize: 26, fontWeight: '800', letterSpacing: 4 },
+  code: { fontSize: 26, fontWeight: '800', letterSpacing: 4 },
   addRow: { flexDirection: 'row', gap: space(2), marginTop: space(3) },
   input: {
     flex: 1,
-    backgroundColor: colors.surface,
-    color: colors.text,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: space(4),
     minHeight: 50,
     fontSize: 16,
     letterSpacing: 2,
   },
-  inputFocused: { borderColor: colors.accent },
   alert: { marginTop: space(3), borderRadius: radius.sm, paddingHorizontal: space(3), paddingVertical: space(2) },
-  alertOk: { backgroundColor: colors.accentSoft },
-  alertErr: { backgroundColor: colors.dangerSoft },
   message: { fontSize: 13 },
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 54 },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 54 },
   friend: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(3) },
   footer: {
     marginTop: space(8),
     paddingTop: space(5),
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
     alignItems: 'center',
     gap: space(1),
   },

@@ -10,24 +10,62 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAudio } from '../lib/audio';
 import { largeArtwork, searchSongs, type Track } from '../lib/itunes';
 import { notifyFriends } from '../lib/notifications';
 import { errorMessage, supabase } from '../lib/supabase';
+import { useTheme } from '../lib/theme';
 import { SongRow } from '../components/SongRow';
 import { Button } from '../components/ui';
-import { colors, radius, space, type } from '../theme';
+import { radius, space } from '../theme';
+
+const DRAFT_KEY = 'snapsong.draftPost';
+const DRAFT_TTL_MS = 10 * 60 * 1000; // Keep unsent drafts for 10 minutes.
+
+type DraftPost = {
+  photoUri: string | null;
+  track: Track | null;
+  savedAt: number;
+};
+
+async function saveDraft(photoUri: string | null, track: Track | null) {
+  try {
+    if (!photoUri && !track) {
+      await AsyncStorage.removeItem(DRAFT_KEY);
+      return;
+    }
+    const payload: DraftPost = { photoUri, track, savedAt: Date.now() };
+    await AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+  } catch {
+    // Non-fatal; posting still works without draft persistence.
+  }
+}
+
+async function clearDraft(photoUri?: string | null) {
+  try {
+    await AsyncStorage.removeItem(DRAFT_KEY);
+    if (photoUri && photoUri.includes('snapsong-draft-')) {
+      const f = new File(photoUri);
+      if (f.exists) f.delete();
+    }
+  } catch {
+    // Ignore cleanup errors.
+  }
+}
 
 export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () => void }) {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { stop } = useAudio();
   const [photo, setPhoto] = useState<string | null>(null);
   const [track, setTrack] = useState<Track | null>(null);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [results, setResults] = useState<Track[]>([]);
@@ -35,6 +73,39 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+
+  // Restore any unsent draft photo/song saved within the last 10 minutes.
+  useEffect(() => {
+    let cancelled = false;
+    AsyncStorage.getItem(DRAFT_KEY)
+      .then((raw) => {
+        if (!raw || cancelled) return;
+        const draft = JSON.parse(raw) as DraftPost;
+        if (Date.now() - draft.savedAt > DRAFT_TTL_MS) {
+          clearDraft(draft.photoUri);
+          return;
+        }
+        let restored = false;
+        if (draft.photoUri) {
+          const f = new File(draft.photoUri);
+          if (f.exists) {
+            setPhoto(draft.photoUri);
+            restored = true;
+          }
+        }
+        if (draft.track?.previewUrl) {
+          setTrack(draft.track);
+          restored = true;
+        }
+        if (restored) {
+          setDraftNote('Restored your unsent draft.');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Debounced song search.
   useEffect(() => {
@@ -57,6 +128,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
 
   async function pick(fromCamera: boolean) {
     setError(null);
+    setDraftNote(null);
     const perm = fromCamera
       ? await ImagePicker.requestCameraPermissionsAsync()
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -71,7 +143,44 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
       allowsEditing: false,
     };
     const res = fromCamera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-    if (!res.canceled && res.assets[0]) setPhoto(res.assets[0].uri);
+    if (res.canceled || !res.assets[0]) return;
+
+    const pickedUri = res.assets[0].uri;
+    let storedUri = pickedUri;
+    try {
+      const dest = new File(Paths.document, `snapsong-draft-${Date.now()}.jpg`);
+      new File(pickedUri).copy(dest);
+      if (photo && photo.includes('snapsong-draft-')) {
+        const old = new File(photo);
+        if (old.exists) old.delete();
+      }
+      storedUri = dest.uri;
+    } catch {
+      // Fallback to picker URI if copying fails.
+    }
+    setPhoto(storedUri);
+    saveDraft(storedUri, track);
+  }
+
+  function selectTrack(next: Track | null) {
+    setTrack(next);
+    setDraftNote(null);
+    saveDraft(photo, next);
+  }
+
+  async function removePhoto() {
+    const old = photo;
+    setPhoto(null);
+    setDraftNote(null);
+    if (old && old.includes('snapsong-draft-')) {
+      try {
+        const f = new File(old);
+        if (f.exists) f.delete();
+      } catch {
+        // Ignore.
+      }
+    }
+    await saveDraft(null, track);
   }
 
   async function share() {
@@ -112,8 +221,10 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
       }
 
       notifyFriends(data.id);
+      await clearDraft(photo);
       setPhoto(null);
       setTrack(null);
+      setDraftNote(null);
       setQuery('');
       onPosted();
     } catch (e) {
@@ -125,38 +236,61 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
 
   return (
     <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: insets.top + space(3) }]}
+      style={[styles.screen, { paddingTop: insets.top + space(3), backgroundColor: colors.bg }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={styles.header}>
-        <Text style={type.title}>Post today</Text>
-        <Text style={[type.small, { marginTop: space(1) }]}>
-          Any photo ratio works. Pair it with one song preview.
+        <Text style={[styles.title, { color: colors.text }]}>Post today</Text>
+        <Text style={[styles.subtitle, { color: colors.textDim }]}>
+          Any photo ratio works. Drafts stay saved for 10 min.
         </Text>
       </View>
 
-      <View style={styles.photoCard}>
+      {draftNote ? (
+        <View style={[styles.draftBanner, { backgroundColor: colors.accentSoft }]}>
+          <Text style={{ color: colors.accent, fontSize: 13 }}>{draftNote}</Text>
+        </View>
+      ) : null}
+
+      <View
+        style={[
+          styles.photoCard,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
         {photo ? (
-          <Pressable onPress={() => pick(false)} style={styles.photoBox} accessibilityLabel="Change photo">
+          <Pressable
+            onPress={() => pick(false)}
+            style={[styles.photoBox, { backgroundColor: colors.bg, borderColor: colors.borderStrong }]}
+            accessibilityLabel="Change photo"
+          >
             <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="contain" />
           </Pressable>
         ) : (
-          <View style={[styles.photoBox, styles.photoEmpty]}>
-            <Text style={type.caption}>No photo</Text>
+          <View
+            style={[
+              styles.photoBox,
+              styles.photoEmpty,
+              { backgroundColor: colors.bg, borderColor: colors.borderStrong },
+            ]}
+          >
+            <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '500' }}>No photo</Text>
           </View>
         )}
         <View style={styles.photoActions}>
           <Button label="Take photo" onPress={() => pick(true)} variant="secondary" />
           <Button label="From gallery" onPress={() => pick(false)} variant="secondary" />
           {photo ? (
-            <Button label="Remove" onPress={() => setPhoto(null)} variant="ghost" style={{ minHeight: 36 }} />
+            <Button label="Remove" onPress={removePhoto} variant="ghost" style={{ minHeight: 36 }} />
           ) : null}
         </View>
       </View>
 
       {track ? (
         <View style={{ marginTop: space(5), gap: space(2) }}>
-          <Text style={type.caption}>SELECTED SONG</Text>
+          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '600', letterSpacing: 0.4 }}>
+            SELECTED SONG
+          </Text>
           <SongRow
             playKey={`pick-${track.trackId}`}
             trackName={track.trackName}
@@ -165,7 +299,14 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
             previewUrl={track.previewUrl!}
             showLinks={false}
           />
-          <Button label="Choose a different song" variant="ghost" onPress={() => { stop(); setTrack(null); }} />
+          <Button
+            label="Choose a different song"
+            variant="ghost"
+            onPress={() => {
+              stop();
+              selectTrack(null);
+            }}
+          />
         </View>
       ) : (
         <View style={{ flex: 1, marginTop: space(5) }}>
@@ -176,14 +317,21 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
             onBlur={() => setFocused(false)}
             placeholder="Search for today's song..."
             placeholderTextColor={colors.textDim}
-            style={[styles.input, focused && styles.inputFocused]}
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors.surface,
+                color: colors.text,
+                borderColor: focused ? colors.accent : colors.border,
+              },
+            ]}
             returnKeyType="search"
             autoCorrect={false}
           />
           {searching ? (
             <ActivityIndicator color={colors.accent} style={{ marginTop: space(4) }} />
           ) : results.length === 0 && query.trim().length < 2 ? (
-            <Text style={[type.small, { marginTop: space(3), paddingHorizontal: space(1) }]}>
+            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(3), paddingHorizontal: space(1) }}>
               Powered by iTunes free 30-second song previews.
             </Text>
           ) : null}
@@ -193,18 +341,26 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
             keyboardShouldPersistTaps="handled"
             style={{ marginTop: space(2) }}
             contentContainerStyle={{ paddingBottom: space(3) }}
-            ItemSeparatorComponent={() => <View style={styles.sep} />}
+            ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: colors.border }]} />}
             renderItem={({ item }) => (
               <Pressable
-                onPress={() => setTrack(item)}
+                onPress={() => selectTrack(item)}
                 style={({ pressed }) => [styles.result, pressed && { backgroundColor: colors.surfaceHigh }]}
               >
-                <Image source={{ uri: item.artworkUrl100 }} style={styles.resultArt} />
+                <Image
+                  source={{ uri: item.artworkUrl100 }}
+                  cachePolicy="memory-disk"
+                  style={[styles.resultArt, { backgroundColor: colors.surfaceHigh }]}
+                />
                 <View style={{ flex: 1 }}>
-                  <Text numberOfLines={1} style={styles.resultTitle}>{item.trackName}</Text>
-                  <Text numberOfLines={1} style={type.small}>{item.artistName}</Text>
+                  <Text numberOfLines={1} style={[styles.resultTitle, { color: colors.text }]}>
+                    {item.trackName}
+                  </Text>
+                  <Text numberOfLines={1} style={{ color: colors.textDim, fontSize: 13 }}>
+                    {item.artistName}
+                  </Text>
                 </View>
-                <Text style={styles.pickTag}>Pick</Text>
+                <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>Pick</Text>
               </Pressable>
             )}
           />
@@ -213,8 +369,8 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
 
       {track ? <View style={{ flex: 1 }} /> : null}
       {error ? (
-        <View style={styles.alertError}>
-          <Text style={styles.errorText}>{error}</Text>
+        <View style={[styles.alertError, { backgroundColor: colors.dangerSoft }]}>
+          <Text style={{ color: colors.danger, fontSize: 13 }}>{error}</Text>
         </View>
       ) : null}
       <Button
@@ -229,17 +385,23 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: space(4) },
+  screen: { flex: 1, paddingHorizontal: space(4) },
   header: { paddingTop: space(1) },
+  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
+  subtitle: { fontSize: 13, marginTop: space(1), lineHeight: 18 },
+  draftBanner: {
+    marginTop: space(3),
+    borderRadius: radius.sm,
+    paddingHorizontal: space(3),
+    paddingVertical: space(2),
+  },
   photoCard: {
     flexDirection: 'row',
     gap: space(4),
-    marginTop: space(5),
+    marginTop: space(4),
     alignItems: 'center',
-    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     padding: space(3),
   },
   photoBox: {
@@ -247,34 +409,25 @@ const styles = StyleSheet.create({
     aspectRatio: 1,
     borderRadius: radius.md,
     overflow: 'hidden',
-    backgroundColor: colors.bg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
   },
   photoEmpty: { alignItems: 'center', justifyContent: 'center' },
   photoActions: { flex: 1, gap: space(2) },
   input: {
-    backgroundColor: colors.surface,
-    color: colors.text,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: space(4),
     minHeight: 50,
     fontSize: 16,
   },
-  inputFocused: { borderColor: colors.accent },
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 60 },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 60 },
   result: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(2), paddingHorizontal: space(2), borderRadius: radius.sm },
-  resultArt: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.surfaceHigh },
-  resultTitle: { color: colors.text, fontSize: 15, fontWeight: '500' },
-  pickTag: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+  resultArt: { width: 44, height: 44, borderRadius: radius.sm },
+  resultTitle: { fontSize: 15, fontWeight: '500' },
   alertError: {
-    backgroundColor: colors.dangerSoft,
     borderRadius: radius.sm,
     paddingHorizontal: space(3),
     paddingVertical: space(2),
     marginBottom: space(2),
   },
-  errorText: { color: colors.danger, fontSize: 13 },
 });
