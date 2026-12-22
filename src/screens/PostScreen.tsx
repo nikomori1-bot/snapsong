@@ -16,6 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
 import { largeArtwork, searchSongs, type Track } from '../lib/itunes';
 import { notifyFriends } from '../lib/notifications';
@@ -309,25 +310,32 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
           />
         </View>
       ) : (
-        <View style={{ flex: 1, marginTop: space(5) }}>
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            placeholder="Search for today's song..."
-            placeholderTextColor={colors.textDim}
+        <View style={{ flex: 1, marginTop: space(4) }}>
+          <View
             style={[
-              styles.input,
+              styles.searchBar,
               {
-                backgroundColor: colors.surface,
-                color: colors.text,
-                borderColor: focused ? colors.accent : colors.border,
+                backgroundColor: colors.surfaceHigh,
+                borderColor: focused ? colors.accent : 'transparent',
               },
             ]}
-            returnKeyType="search"
-            autoCorrect={false}
-          />
+          >
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+              <Circle cx={11} cy={11} r={7} stroke={colors.textDim} strokeWidth={2.1} />
+              <Path d="M20 20l-3.5-3.5" stroke={colors.textDim} strokeWidth={2.1} strokeLinecap="round" />
+            </Svg>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder="Search songs"
+              placeholderTextColor={colors.textDim}
+              style={[styles.searchInput, { color: colors.text }]}
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+          </View>
           {searching ? (
             <ActivityIndicator color={colors.accent} style={{ marginTop: space(4) }} />
           ) : results.length === 0 && query.trim().length < 2 ? (
@@ -335,35 +343,42 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
               Powered by iTunes free 30-second song previews.
             </Text>
           ) : null}
-          <FlatList
-            data={results}
-            keyExtractor={(t) => String(t.trackId)}
-            keyboardShouldPersistTaps="handled"
-            style={{ marginTop: space(2) }}
-            contentContainerStyle={{ paddingBottom: space(3) }}
-            ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: colors.border }]} />}
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() => selectTrack(item)}
-                style={({ pressed }) => [styles.result, pressed && { backgroundColor: colors.surfaceHigh }]}
-              >
-                <Image
-                  source={{ uri: item.artworkUrl100 }}
-                  cachePolicy="memory-disk"
-                  style={[styles.resultArt, { backgroundColor: colors.surfaceHigh }]}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text numberOfLines={1} style={[styles.resultTitle, { color: colors.text }]}>
-                    {item.trackName}
-                  </Text>
-                  <Text numberOfLines={1} style={{ color: colors.textDim, fontSize: 13 }}>
-                    {item.artistName}
-                  </Text>
-                </View>
-                <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>Pick</Text>
-              </Pressable>
-            )}
-          />
+          {results.length > 0 ? (
+            <View
+              style={[
+                styles.resultsCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <FlatList
+                data={results}
+                keyExtractor={(t) => String(t.trackId)}
+                keyboardShouldPersistTaps="handled"
+                ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: colors.border }]} />}
+                renderItem={({ item }) => (
+                  <Pressable
+                    onPress={() => selectTrack(item)}
+                    style={({ pressed }) => [styles.result, pressed && { backgroundColor: colors.surfaceHigh }]}
+                  >
+                    <Image
+                      source={{ uri: item.artworkUrl100 }}
+                      cachePolicy="memory-disk"
+                      style={[styles.resultArt, { backgroundColor: colors.surfaceHigh }]}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={[styles.resultTitle, { color: colors.text }]}>
+                        {item.trackName}
+                      </Text>
+                      <Text numberOfLines={1} style={{ color: colors.textDim, fontSize: 13 }}>
+                        {item.artistName}
+                      </Text>
+                    </View>
+                    <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>Pick</Text>
+                  </Pressable>
+                )}
+              />
+            </View>
+          ) : null}
         </View>
       )}
 
@@ -413,17 +428,32 @@ const styles = StyleSheet.create({
   },
   photoEmpty: { alignItems: 'center', justifyContent: 'center' },
   photoActions: { flex: 1, gap: space(2) },
-  input: {
-    borderRadius: radius.md,
-    borderWidth: 1,
-    paddingHorizontal: space(4),
-    minHeight: 50,
-    fontSize: 16,
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    minHeight: 46,
   },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 60 },
-  result: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(2), paddingHorizontal: space(2), borderRadius: radius.sm },
-  resultArt: { width: 44, height: 44, borderRadius: radius.sm },
-  resultTitle: { fontSize: 15, fontWeight: '500' },
+  searchInput: {
+    flex: 1,
+    fontSize: 16,
+    paddingVertical: 10,
+  },
+  resultsCard: {
+    flex: 1,
+    marginTop: space(3),
+    marginBottom: space(3),
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 66 },
+  result: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: 10, paddingHorizontal: 12 },
+  resultArt: { width: 42, height: 42, borderRadius: 9 },
+  resultTitle: { fontSize: 15, fontWeight: '600', letterSpacing: -0.1 },
   alertError: {
     borderRadius: radius.sm,
     paddingHorizontal: space(3),

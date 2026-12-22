@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   type ListViewToken,
 } from 'react-native';
+import { BlurTargetView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -16,10 +17,11 @@ import { useAudio } from '../lib/audio';
 import { israelDate } from '../lib/israelTime';
 import { errorMessage, fetchCommentCounts, supabase, withPhotoUrls, type PostWithAuthor } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
+import { BlurTargetContextProvider, GlassView } from '../components/GlassView';
 import { CommentsSheet } from '../components/CommentsSheet';
 import { SongRow } from '../components/SongRow';
 import { Avatar, Button, Empty } from '../components/ui';
-import { MEDIA_GLASS_BG, MEDIA_GLASS_BORDER, TAB_BAR_CLEARANCE, radius, space } from '../theme';
+import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
 
 function FeedSlide({
   item,
@@ -49,137 +51,123 @@ function FeedSlide({
   onGoPost: () => void;
 }) {
   const { colors } = useTheme();
+  const slideTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
+
+  const darkAccentText = colors.accent === '#FFB547' || colors.accent === '#34D399';
+  const onAccent = darkAccentText ? '#000000' : '#FFFFFF';
 
   return (
     <View style={{ width, height, backgroundColor: '#000000' }}>
-      {!imgLoaded ? (
-        <View style={styles.loader}>
-          <ActivityIndicator color={colors.accent} size="small" />
+      {/* Per-slide BlurTargetView so capsules blur this exact photo smoothly. */}
+      <BlurTargetView ref={slideTargetRef} style={StyleSheet.absoluteFill}>
+        {!imgLoaded ? (
+          <View style={styles.loader}>
+            <ActivityIndicator color={colors.accent} size="small" />
+          </View>
+        ) : null}
+
+        {item.photoUrl ? (
+          <Image
+            source={{ uri: item.photoUrl, cacheKey: item.photo_path }}
+            cachePolicy="memory-disk"
+            priority={isCurrent ? 'high' : 'normal'}
+            style={StyleSheet.absoluteFill}
+            contentFit="contain"
+            transition={120}
+            onLoad={() => setImgLoaded(true)}
+          />
+        ) : null}
+
+        <View pointerEvents="none" style={styles.topScrim}>
+          <Svg width="100%" height={140} viewBox="0 0 100 140" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="topGrad" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#000000" stopOpacity="0.56" />
+                <Stop offset="1" stopColor="#000000" stopOpacity="0" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100" height="140" fill="url(#topGrad)" />
+          </Svg>
         </View>
-      ) : null}
+        <View pointerEvents="none" style={styles.bottomScrim}>
+          <Svg width="100%" height={240} viewBox="0 0 100 240" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="botGrad" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#000000" stopOpacity="0" />
+                <Stop offset="1" stopColor="#000000" stopOpacity="0.72" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100" height="240" fill="url(#botGrad)" />
+          </Svg>
+        </View>
+      </BlurTargetView>
 
-      {item.photoUrl ? (
-        <Image
-          source={{ uri: item.photoUrl, cacheKey: item.photo_path }}
-          cachePolicy="memory-disk"
-          priority={isCurrent ? 'high' : 'normal'}
-          style={StyleSheet.absoluteFill}
-          contentFit="contain"
-          transition={120}
-          onLoad={() => setImgLoaded(true)}
-        />
-      ) : null}
-
-      {/* Apple liquid-glass.md: subtle scrim keeps clear glass controls legible over bright photos. */}
-      <View pointerEvents="none" style={styles.topScrim}>
-        <Svg width="100%" height={140} viewBox="0 0 100 140" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="topGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#000000" stopOpacity="0.58" />
-              <Stop offset="1" stopColor="#000000" stopOpacity="0" />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100" height="140" fill="url(#topGrad)" />
-        </Svg>
-      </View>
-      <View pointerEvents="none" style={styles.bottomScrim}>
-        <Svg width="100%" height={240} viewBox="0 0 100 240" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="botGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#000000" stopOpacity="0" />
-              <Stop offset="1" stopColor="#000000" stopOpacity="0.72" />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100" height="240" fill="url(#botGrad)" />
-        </Svg>
-      </View>
-
-      {/* Top floating clear-glass author capsule + comment count pill */}
-      <View style={[styles.top, { top: topInset + (hasProgressBars ? 20 : 12) }]}>
-        <View style={styles.authorCapsule}>
-          <Avatar url={item.author?.avatar_url} name={item.author?.display_name ?? '?'} size={30} />
-          <Text style={styles.authorName} numberOfLines={1}>
-            {item.author?.display_name ?? 'Friend'}
-          </Text>
-          {isMine ? (
-            <View style={[styles.youPill, { backgroundColor: colors.accent }]}>
-              <Text
-                style={[
-                  styles.youText,
-                  {
-                    color:
-                      colors.accent === '#0A84FF' || colors.accent === '#FF375F' || colors.accent === '#BF5AF2'
-                        ? '#FFFFFF'
-                        : '#000000',
-                  },
-                ]}
-              >
-                You
+      <BlurTargetContextProvider targetRef={slideTargetRef}>
+        <View style={[styles.top, { top: topInset + (hasProgressBars ? 20 : 12) }]}>
+          <GlassView borderRadius={radius.pill} overMedia intensity={28} style={{ maxWidth: '62%' }}>
+            <View style={styles.authorCapsule}>
+              <Avatar url={item.author?.avatar_url} name={item.author?.display_name ?? '?'} size={30} />
+              <Text style={styles.authorName} numberOfLines={1}>
+                {item.author?.display_name ?? 'Friend'}
               </Text>
+              {isMine ? (
+                <View style={[styles.youPill, { backgroundColor: colors.accent }]}>
+                  <Text style={[styles.youText, { color: onAccent }]}>You</Text>
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </View>
+          </GlassView>
 
-        <View style={styles.topRight}>
-          {!postedToday ? (
-            <Pressable
-              onPress={onGoPost}
-              style={({ pressed }) => [
-                styles.postPill,
-                { backgroundColor: colors.accent },
-                pressed && { opacity: 0.85 },
-              ]}
-              hitSlop={6}
-            >
-              <Text
-                style={[
-                  styles.postText,
-                  {
-                    color:
-                      colors.accent === '#0A84FF' || colors.accent === '#FF375F' || colors.accent === '#BF5AF2'
-                        ? '#FFFFFF'
-                        : '#000000',
-                  },
+          <View style={styles.topRight}>
+            {!postedToday ? (
+              <Pressable
+                onPress={onGoPost}
+                style={({ pressed }) => [
+                  styles.postPill,
+                  { backgroundColor: colors.accent },
+                  pressed && { opacity: 0.85 },
                 ]}
+                hitSlop={6}
               >
-                + Post
-              </Text>
-            </Pressable>
-          ) : null}
+                <Text style={[styles.postText, { color: onAccent }]}>+ Post</Text>
+              </Pressable>
+            ) : null}
 
-          <Pressable
-            onPress={onOpenComments}
-            style={({ pressed }) => [styles.commentCapsule, pressed && { opacity: 0.78 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`Comments (${commentCount})`}
-            hitSlop={6}
-          >
-            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
-              <Path
-                d="M20 12c0 3.9-3.6 7-8 7-1.1 0-2.1-.2-3-.5L4 20l1.3-3.6A6.5 6.5 0 0 1 4 12c0-3.9 3.6-7 8-7s8 3.1 8 7Z"
-                stroke="#FFFFFF"
-                strokeWidth={2}
-                strokeLinejoin="round"
-              />
-            </Svg>
-            <Text style={styles.commentCount}>{commentCount}</Text>
-          </Pressable>
+            <GlassView borderRadius={radius.pill} overMedia intensity={28}>
+              <Pressable
+                onPress={onOpenComments}
+                style={({ pressed }) => [styles.commentCapsule, pressed && { opacity: 0.78 }]}
+                accessibilityRole="button"
+                accessibilityLabel={`Comments (${commentCount})`}
+                hitSlop={6}
+              >
+                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                  <Path
+                    d="M20 12c0 3.9-3.6 7-8 7-1.1 0-2.1-.2-3-.5L4 20l1.3-3.6A6.5 6.5 0 0 1 4 12c0-3.9 3.6-7 8-7s8 3.1 8 7Z"
+                    stroke="#FFFFFF"
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                  />
+                </Svg>
+                <Text style={styles.commentCount}>{commentCount}</Text>
+              </Pressable>
+            </GlassView>
+          </View>
         </View>
-      </View>
 
-      {/* Floating clear-glass audio capsule resting cleanly above the floating tab bar */}
-      <View style={[styles.bottom, { bottom: Math.max(bottomInset, 12) + 74 }]}>
-        <SongRow
-          playKey={item.id}
-          trackName={item.track_name}
-          artistName={item.artist_name}
-          artworkUrl={item.artwork_url}
-          previewUrl={item.preview_url}
-          trackViewUrl={item.track_view_url}
-          overMedia
-        />
-      </View>
+        <View style={[styles.bottom, { bottom: Math.max(bottomInset, 12) + 74 }]}>
+          <SongRow
+            playKey={item.id}
+            trackName={item.track_name}
+            artistName={item.artist_name}
+            artworkUrl={item.artwork_url}
+            previewUrl={item.preview_url}
+            trackViewUrl={item.track_view_url}
+            overMedia
+          />
+        </View>
+      </BlurTargetContextProvider>
     </View>
   );
 }
@@ -347,7 +335,6 @@ export function FeedScreen({
         )}
       />
 
-      {/* Stories-style horizontal progress bar */}
       {posts.length > 1 ? (
         <View pointerEvents="none" style={[styles.progressRow, { top: insets.top + 8 }]}>
           {posts.map((p, i) => (
@@ -419,14 +406,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: MEDIA_GLASS_BG,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: MEDIA_GLASS_BORDER,
-    borderRadius: radius.pill,
     paddingVertical: 4,
     paddingLeft: 4,
     paddingRight: 12,
-    maxWidth: '62%',
   },
   authorName: {
     color: '#FFFFFF',
@@ -452,10 +434,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: MEDIA_GLASS_BG,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: MEDIA_GLASS_BORDER,
-    borderRadius: radius.pill,
     paddingHorizontal: 12,
     paddingVertical: 8,
     minHeight: 36,

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { BlurTargetView } from 'expo-blur';
 import * as ExpoLinking from 'expo-linking';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,9 +17,10 @@ import { FeedScreen } from './src/screens/FeedScreen';
 import { PostScreen } from './src/screens/PostScreen';
 import { HistoryCard, HistoryScreen } from './src/screens/HistoryScreen';
 import { FriendsScreen, addFriendByCode, parseFriendCode } from './src/screens/FriendsScreen';
+import { BlurTargetContextProvider, GlassView } from './src/components/GlassView';
 import { SettingsSheet } from './src/components/SettingsSheet';
 import { Button } from './src/components/ui';
-import { MEDIA_GLASS_BG, MEDIA_GLASS_BORDER, TAB_BAR_CLEARANCE, radius, space } from './src/theme';
+import { TAB_BAR_CLEARANCE, radius, space } from './src/theme';
 
 function TabIcon({ tab, color }: { tab: Tab; color: string }) {
   if (tab === 'feed') {
@@ -113,6 +115,7 @@ function Main({ userId }: { userId: string }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { stop } = useAudio();
+  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const [tab, setTab] = useState<Tab>('feed');
   const [me, setMe] = useState<Profile | null>(null);
   const [todayPost, setTodayPost] = useState<(Post & { photoUrl?: string }) | null | undefined>(undefined);
@@ -186,167 +189,162 @@ function Main({ userId }: { userId: string }) {
   const overMedia = tab === 'feed';
 
   return (
-    <View style={[styles.fill, { backgroundColor: colors.bg }]}>
-      <View style={styles.fill}>
-        {tab === 'feed' && (
-          <FeedScreen
-            active
-            userId={userId}
-            refreshKey={refreshKey}
-            postedToday={postedToday}
-            onGoPost={() => go('post')}
-            onGoFriends={() => go('friends')}
-            onFriendAdded={() => setRefreshKey((k) => k + 1)}
-          />
-        )}
-        {tab === 'post' &&
-          (todayPost ? (
-            <ScrollView
-              style={[styles.fill, { backgroundColor: colors.bg }]}
-              contentContainerStyle={{
-                paddingTop: insets.top + space(3),
-                paddingHorizontal: space(4),
-                paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
-              }}
-            >
-              <Text style={[styles.pageTitle, { color: colors.text }]}>Today</Text>
-              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(1), marginBottom: space(4) }}>
-                You've posted today. Next post opens at midnight Israel time.
-              </Text>
-              <HistoryCard post={todayPost} />
-            </ScrollView>
-          ) : (
-            <PostScreen
+    <BlurTargetContextProvider targetRef={blurTargetRef}>
+      <View style={[styles.fill, { backgroundColor: colors.bg }]}>
+        {/* BlurTargetView lets every floating GlassView blur real live content behind it on Android 12+. */}
+        <BlurTargetView ref={blurTargetRef} style={styles.fill}>
+          {tab === 'feed' && (
+            <FeedScreen
+              active
               userId={userId}
-              onPosted={async () => {
-                await loadToday();
-                setRefreshKey((k) => k + 1);
-                go('feed');
-              }}
+              refreshKey={refreshKey}
+              postedToday={postedToday}
+              onGoPost={() => go('post')}
+              onGoFriends={() => go('friends')}
+              onFriendAdded={() => setRefreshKey((k) => k + 1)}
             />
-          ))}
-        {tab === 'history' && (
-          <HistoryScreen
-            active
-            userId={userId}
-            refreshKey={refreshKey}
-            onFriendAdded={() => setRefreshKey((k) => k + 1)}
-          />
-        )}
-        {tab === 'friends' && (
-          <FriendsScreen
-            active
-            me={me}
-            refreshKey={refreshKey}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onSignOut={signOut}
-          />
-        )}
-
-        {update || banner ? (
-          <View
-            style={[
-              styles.banner,
-              {
-                top: insets.top + space(2),
-                backgroundColor: colors.surface,
-                borderColor: colors.borderStrong,
-              },
-            ]}
-          >
-            <Text style={{ color: colors.text, fontSize: 15, flex: 1 }}>
-              {banner ?? `A new version (${update?.versionName}) is ready.`}
-            </Text>
-            {banner ? (
-              <Button label="OK" variant="ghost" onPress={() => setBanner(null)} />
+          )}
+          {tab === 'post' &&
+            (todayPost ? (
+              <ScrollView
+                style={[styles.fill, { backgroundColor: colors.bg }]}
+                contentContainerStyle={{
+                  paddingTop: insets.top + space(3),
+                  paddingHorizontal: space(4),
+                  paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
+                }}
+              >
+                <Text style={[styles.pageTitle, { color: colors.text }]}>Today</Text>
+                <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(1), marginBottom: space(4) }}>
+                  You've posted today. Next post opens at midnight Israel time.
+                </Text>
+                <HistoryCard post={todayPost} />
+              </ScrollView>
             ) : (
-              <Button label="Update" onPress={() => update && Linking.openURL(update.apkUrl)} />
-            )}
+              <PostScreen
+                userId={userId}
+                onPosted={async () => {
+                  await loadToday();
+                  setRefreshKey((k) => k + 1);
+                  go('feed');
+                }}
+              />
+            ))}
+          {tab === 'history' && (
+            <HistoryScreen
+              active
+              userId={userId}
+              refreshKey={refreshKey}
+              onFriendAdded={() => setRefreshKey((k) => k + 1)}
+            />
+          )}
+          {tab === 'friends' && (
+            <FriendsScreen
+              active
+              me={me}
+              refreshKey={refreshKey}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onSignOut={signOut}
+            />
+          )}
+        </BlurTargetView>
+
+        {/* Floating Liquid Glass update / friend banner */}
+        {update || banner ? (
+          <View pointerEvents="box-none" style={[styles.bannerWrap, { top: insets.top + space(2) }]}>
+            <GlassView borderRadius={radius.lg} overMedia={overMedia} style={styles.banner}>
+              <Text style={{ color: overMedia ? '#FFFFFF' : colors.text, fontSize: 14, fontWeight: '500', flex: 1 }}>
+                {banner ?? `Update ${update?.versionName} is ready.`}
+              </Text>
+              {banner ? (
+                <Button label="OK" variant="ghost" onPress={() => setBanner(null)} />
+              ) : (
+                <Button
+                  label="Update"
+                  onPress={() => update && Linking.openURL(update.apkUrl)}
+                  style={{ minHeight: 38, paddingHorizontal: space(4) }}
+                />
+              )}
+            </GlassView>
           </View>
         ) : null}
-      </View>
 
-      {/* Floating Apple Liquid Glass capsule tab bar */}
-      <View pointerEvents="box-none" style={[styles.tabWrap, { bottom: Math.max(insets.bottom, 12) }]}>
-        <View
-          style={[
-            styles.tabCapsule,
-            {
-              backgroundColor: overMedia ? MEDIA_GLASS_BG : colors.glass,
-              borderColor: overMedia ? MEDIA_GLASS_BORDER : colors.glassBorder,
-            },
-          ]}
-        >
-          {TABS.map((t) => {
-            const selected = t.key === tab;
-            const needsPost = t.key === 'post' && !postedToday;
-            const tint = selected
-              ? overMedia
-                ? '#FFFFFF'
-                : colors.accent
-              : overMedia
-                ? 'rgba(255,255,255,0.72)'
-                : colors.textDim;
-            return (
-              <Pressable
-                key={t.key}
-                onPress={() => go(t.key)}
-                style={({ pressed }) => [
-                  styles.tab,
-                  selected && {
-                    backgroundColor: overMedia ? 'rgba(255,255,255,0.18)' : colors.surfaceHigh,
-                  },
-                  pressed && { opacity: 0.78 },
-                ]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                accessibilityLabel={needsPost ? 'Post, not posted today' : t.label}
-              >
-                <View style={styles.iconWrap}>
-                  <TabIcon tab={t.key} color={tint} />
-                  {needsPost ? <View style={[styles.badgeDot, { backgroundColor: colors.danger }]} /> : null}
-                </View>
-                <Text style={[styles.tabLabel, { color: tint }]}>{t.label}</Text>
-              </Pressable>
-            );
-          })}
+        {/* Floating Liquid Glass capsule tab bar */}
+        <View pointerEvents="box-none" style={[styles.tabWrap, { bottom: Math.max(insets.bottom, 12) }]}>
+          <GlassView borderRadius={999} overMedia={overMedia} style={styles.tabShadow}>
+            <View style={styles.tabCapsule}>
+              {TABS.map((t) => {
+                const selected = t.key === tab;
+                const needsPost = t.key === 'post' && !postedToday;
+                const tint = selected
+                  ? overMedia
+                    ? '#FFFFFF'
+                    : colors.accent
+                  : overMedia
+                    ? 'rgba(255,255,255,0.72)'
+                    : colors.textDim;
+                return (
+                  <Pressable
+                    key={t.key}
+                    onPress={() => go(t.key)}
+                    style={({ pressed }) => [
+                      styles.tab,
+                      selected && {
+                        backgroundColor: overMedia ? 'rgba(255,255,255,0.22)' : colors.surfaceHigh,
+                      },
+                      pressed && { opacity: 0.78 },
+                    ]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={needsPost ? 'Post, not posted today' : t.label}
+                  >
+                    <View style={styles.iconWrap}>
+                      <TabIcon tab={t.key} color={tint} />
+                      {needsPost ? <View style={[styles.badgeDot, { backgroundColor: colors.danger }]} /> : null}
+                    </View>
+                    <Text style={[styles.tabLabel, { color: tint }]}>{t.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </GlassView>
         </View>
-      </View>
 
-      <SettingsSheet
-        visible={settingsOpen}
-        me={me}
-        postedToday={postedToday}
-        onClose={() => setSettingsOpen(false)}
-        onProfileUpdated={(next) => {
-          setMe(next);
-          setRefreshKey((k) => k + 1);
-        }}
-        onSignOut={signOut}
-      />
-    </View>
+        <SettingsSheet
+          visible={settingsOpen}
+          me={me}
+          postedToday={postedToday}
+          onClose={() => setSettingsOpen(false)}
+          onProfileUpdated={(next) => {
+            setMe(next);
+            setRefreshKey((k) => k + 1);
+          }}
+          onSignOut={signOut}
+        />
+      </View>
+    </BlurTargetContextProvider>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  pageTitle: { fontSize: 32, fontWeight: '700', letterSpacing: -0.7 },
+  pageTitle: { fontSize: 34, fontWeight: '700', letterSpacing: -0.8 },
   tabWrap: {
     position: 'absolute',
     left: 14,
     right: 14,
   },
+  tabShadow: {
+    shadowColor: '#000',
+    shadowOpacity: 0.34,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 12,
+  },
   tabCapsule: {
     flexDirection: 'row',
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
     padding: 5,
     gap: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.28,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 10,
   },
   tab: {
     flex: 1,
@@ -367,15 +365,15 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
   },
   tabLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.1 },
-  banner: {
+  bannerWrap: {
     position: 'absolute',
     left: space(3),
     right: space(3),
+  },
+  banner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space(2),
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
     paddingLeft: space(4),
     paddingRight: space(2),
     paddingVertical: space(2),

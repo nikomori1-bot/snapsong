@@ -327,8 +327,19 @@ export function SettingsSheet({
             {/* Notifications */}
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: colors.textDim }]}>NOTIFICATIONS</Text>
-              <View style={[styles.card, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+              <View style={[styles.card, { backgroundColor: colors.bg, borderColor: colors.border, paddingVertical: space(2) }]}>
                 <View style={styles.toggleRow}>
+                  <View style={[styles.iconBadge, { backgroundColor: '#FF9500' }]}>
+                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                      <Path
+                        d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM13.7 21a2 2 0 0 1-3.4 0"
+                        stroke="#FFFFFF"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.itemTitle, { color: colors.text }]}>Daily reminder</Text>
                     <Text style={[styles.itemDesc, { color: colors.textDim }]}>
@@ -343,9 +354,20 @@ export function SettingsSheet({
                   />
                 </View>
 
-                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                <View style={[styles.dividerIndented, { backgroundColor: colors.border }]} />
 
                 <View style={styles.toggleRow}>
+                  <View style={[styles.iconBadge, { backgroundColor: '#0A84FF' }]}>
+                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                      <Path
+                        d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"
+                        stroke="#FFFFFF"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.itemTitle, { color: colors.text }]}>Friend posted alerts</Text>
                     <Text style={[styles.itemDesc, { color: colors.textDim }]}>
@@ -476,10 +498,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  iconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dividerIndented: { height: StyleSheet.hairlineWidth, marginLeft: 42 },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space(3),
+    paddingVertical: 4,
   },
   itemTitle: { fontSize: 15, fontWeight: '600' },
   itemDesc: { fontSize: 12, marginTop: 2, lineHeight: 16 },
