@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ExpoLinking from 'expo-linking';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { Session } from '@supabase/supabase-js';
 import { AudioProvider, useAudio } from './src/lib/audio';
 import { registerPushToken, scheduleReminders, setupNotifications } from './src/lib/notifications';
@@ -15,7 +16,43 @@ import { PostScreen } from './src/screens/PostScreen';
 import { HistoryCard, HistoryScreen } from './src/screens/HistoryScreen';
 import { FriendsScreen, addFriendByCode, parseFriendCode } from './src/screens/FriendsScreen';
 import { Button } from './src/components/ui';
-import { colors, space, type } from './src/theme';
+import { colors, radius, space, type } from './src/theme';
+
+function TabIcon({ tab, color }: { tab: Tab; color: string }) {
+  if (tab === 'feed') {
+    return (
+      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
+        <Rect x={4} y={3} width={16} height={18} rx={3.5} stroke={color} strokeWidth={1.8} />
+        <Circle cx={12} cy={10} r={2.5} stroke={color} strokeWidth={1.8} />
+        <Path d="M8.5 16.5h7" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  if (tab === 'post') {
+    return (
+      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
+        <Rect x={3.5} y={3.5} width={17} height={17} rx={5} stroke={color} strokeWidth={1.8} />
+        <Path d="M12 8v8M8 12h8" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  if (tab === 'history') {
+    return (
+      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
+        <Circle cx={12} cy={12} r={8.5} stroke={color} strokeWidth={1.8} />
+        <Path d="M12 7.5V12l3 2" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
+      <Circle cx={9.5} cy={8.5} r={3.2} stroke={color} strokeWidth={1.8} />
+      <Path d="M3.5 19c0-2.8 2.7-4.8 6-4.8s6 2 6 4.8" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Circle cx={17} cy={9.5} r={2.2} stroke={color} strokeWidth={1.7} />
+      <Path d="M17.5 14.5c2 .3 3.5 1.8 3.5 3.8" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 type Tab = 'feed' | 'post' | 'history' | 'friends';
 const TABS: { key: Tab; label: string }[] = [
@@ -138,13 +175,16 @@ function Main({ userId }: { userId: string }) {
         )}
         {tab === 'post' &&
           (todayPost ? (
-            <View style={[styles.fill, { paddingTop: insets.top + space(3), paddingHorizontal: space(4) }]}>
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={{ paddingTop: insets.top + space(3), paddingHorizontal: space(4), paddingBottom: space(6) }}
+            >
               <Text style={type.title}>Today</Text>
               <Text style={[type.small, { marginTop: space(1), marginBottom: space(4) }]}>
                 You've posted today. Next post opens at midnight Israel time.
               </Text>
               <HistoryCard post={todayPost} />
-            </View>
+            </ScrollView>
           ) : (
             <PostScreen
               userId={userId}
@@ -176,23 +216,21 @@ function Main({ userId }: { userId: string }) {
         {TABS.map((t) => {
           const selected = t.key === tab;
           const needsPost = t.key === 'post' && !postedToday;
+          const tint = selected ? colors.accent : colors.textDim;
           return (
             <Pressable
               key={t.key}
               onPress={() => go(t.key)}
-              style={styles.tab}
+              style={({ pressed }) => [styles.tab, pressed && { opacity: 0.7 }]}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               accessibilityLabel={needsPost ? 'Post, not posted today' : t.label}
             >
-              <View
-                style={[
-                  styles.tabDot,
-                  needsPost && { backgroundColor: colors.danger },
-                  selected && { backgroundColor: colors.accent },
-                ]}
-              />
-              <Text style={[styles.tabLabel, selected && { color: colors.text }]}>{t.label}</Text>
+              <View style={styles.iconWrap}>
+                <TabIcon tab={t.key} color={tint} />
+                {needsPost ? <View style={styles.badgeDot} /> : null}
+              </View>
+              <Text style={[styles.tabLabel, { color: tint }]}>{t.label}</Text>
             </Pressable>
           );
         })}
@@ -205,14 +243,23 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   tabs: {
     flexDirection: 'row',
-    backgroundColor: colors.bg,
+    backgroundColor: colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.surfaceHigh,
+    borderTopColor: colors.border,
     paddingTop: space(2),
   },
-  tab: { flex: 1, alignItems: 'center', gap: space(1), paddingVertical: space(1) },
-  tabDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'transparent' },
-  tabLabel: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
+  tab: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: space(1) },
+  iconWrap: { position: 'relative', width: 24, height: 22, alignItems: 'center', justifyContent: 'center' },
+  badgeDot: {
+    position: 'absolute',
+    top: -1,
+    right: -3,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: colors.danger,
+  },
+  tabLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.2 },
   banner: {
     position: 'absolute',
     left: space(3),
@@ -221,9 +268,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space(2),
     backgroundColor: colors.surfaceHigh,
-    borderRadius: 16,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
     paddingLeft: space(4),
-    paddingRight: space(1),
-    paddingVertical: space(1),
+    paddingRight: space(2),
+    paddingVertical: space(2),
   },
 });

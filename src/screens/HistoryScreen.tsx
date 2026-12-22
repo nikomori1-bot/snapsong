@@ -6,7 +6,7 @@ import { formatDay } from '../lib/israelTime';
 import { errorMessage, supabase, withPhotoUrls, type Post } from '../lib/supabase';
 import { SongRow } from '../components/SongRow';
 import { Empty } from '../components/ui';
-import { colors, space, type } from '../theme';
+import { colors, radius, space, type } from '../theme';
 
 type Item = Post & { photoUrl?: string };
 
@@ -40,14 +40,16 @@ export function HistoryScreen({ active, userId, refreshKey }: { active: boolean;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space(3) }]}>
-      <Text style={[type.title, { paddingHorizontal: space(4) }]}>History</Text>
-      <Text style={[type.small, { paddingHorizontal: space(4), marginTop: space(1) }]}>
-        {posts.length} {posts.length === 1 ? 'day' : 'days'} shared
-      </Text>
+      <View style={styles.header}>
+        <Text style={type.title}>History</Text>
+        <Text style={[type.small, { marginTop: space(1) }]}>
+          {posts.length} {posts.length === 1 ? 'day' : 'days'} shared
+        </Text>
+      </View>
       <FlatList
         data={posts}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ padding: space(4), gap: space(6), flexGrow: 1 }}
+        contentContainerStyle={{ padding: space(4), gap: space(5), flexGrow: 1 }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.text} />}
         ListEmptyComponent={
           loading ? undefined : (
@@ -65,10 +67,12 @@ export function HistoryScreen({ active, userId, refreshKey }: { active: boolean;
 
 export function HistoryCard({ post }: { post: Item }) {
   return (
-    <View style={{ gap: space(2) }}>
-      <Text style={type.heading}>{formatDay(post.post_date)}</Text>
+    <View style={styles.card}>
+      <Text style={styles.date}>{formatDay(post.post_date)}</Text>
       <View style={styles.photo}>
-        <Image source={{ uri: post.photoUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+        <Image source={{ uri: post.photoUrl }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={32} />
+        <View style={styles.photoDim} />
+        <Image source={{ uri: post.photoUrl }} style={StyleSheet.absoluteFill} contentFit="contain" transition={150} />
       </View>
       <SongRow
         playKey={`history-${post.id}`}
@@ -84,5 +88,38 @@ export function HistoryCard({ post }: { post: Item }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  photo: { width: '100%', aspectRatio: 3 / 4, borderRadius: 18, overflow: 'hidden', backgroundColor: colors.surface },
+  header: { paddingHorizontal: space(4), paddingBottom: space(1) },
+  card: {
+    gap: space(3),
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: space(3),
+  },
+  date: {
+    color: colors.textDim,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+    paddingHorizontal: space(1),
+  },
+  photo: {
+    width: '100%',
+    aspectRatio: 4 / 5,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    backgroundColor: colors.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  photoDim: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(11,11,12,0.42)',
+  },
 });

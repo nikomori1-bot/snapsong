@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage, supabase, type Profile } from '../lib/supabase';
 import { Avatar, Button } from '../components/ui';
-import { colors, space, type } from '../theme';
+import { colors, radius, space, type } from '../theme';
 
 export const FRIEND_LINK_PREFIX = 'snapsong://add/';
 
@@ -37,6 +49,7 @@ export function FriendsScreen({
   const insets = useSafeAreaInsets();
   const [friends, setFriends] = useState<Profile[]>([]);
   const [code, setCode] = useState('');
+  const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -105,26 +118,32 @@ export function FriendsScreen({
   const link = FRIEND_LINK_PREFIX + me.friend_code;
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + space(3) }]}>
+    <KeyboardAvoidingView
+      style={[styles.screen, { paddingTop: insets.top + space(3) }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <FlatList
         data={friends}
         keyExtractor={(f) => f.id}
         contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(8) }}
         keyboardShouldPersistTaps="handled"
+        ItemSeparatorComponent={() => <View style={styles.sep} />}
         ListHeaderComponent={
           <View>
             <Text style={type.title}>Friends</Text>
 
             <View style={styles.card}>
               <View style={styles.qr}>
-                <QRCode value={link} size={150} backgroundColor="#FFFFFF" color="#000000" />
+                <QRCode value={link} size={148} backgroundColor="#FFFFFF" color="#0B0B0C" />
               </View>
-              <Text style={type.small}>Your friend code</Text>
-              <Text selectable style={styles.code}>{me.friend_code}</Text>
+              <Text style={type.caption}>YOUR FRIEND CODE</Text>
+              <View style={styles.codePill}>
+                <Text selectable style={styles.code}>{me.friend_code}</Text>
+              </View>
               <Button
                 label="Share invite"
                 variant="secondary"
-                style={{ alignSelf: 'stretch' }}
+                style={{ alignSelf: 'stretch', marginTop: space(1) }}
                 onPress={() =>
                   Share.share({
                     message: `Add me on Snapsong! My friend code is ${me.friend_code}\n${link}`,
@@ -138,18 +157,24 @@ export function FriendsScreen({
               <TextInput
                 value={code}
                 onChangeText={setCode}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
                 placeholder="Friend code"
                 placeholderTextColor={colors.textDim}
                 autoCapitalize="characters"
                 autoCorrect={false}
-                style={styles.input}
+                style={[styles.input, focused && styles.inputFocused]}
                 onSubmitEditing={() => add(code)}
               />
               <Button label="Add" onPress={() => add(code)} loading={busy} disabled={!code.trim()} />
             </View>
             <Button label="Scan a QR code" variant="secondary" onPress={openScanner} style={{ marginTop: space(3) }} />
             {message ? (
-              <Text style={[styles.message, { color: message.ok ? colors.accent : colors.danger }]}>{message.text}</Text>
+              <View style={[styles.alert, message.ok ? styles.alertOk : styles.alertErr]}>
+                <Text style={[styles.message, { color: message.ok ? colors.accent : colors.danger }]}>
+                  {message.text}
+                </Text>
+              </View>
             ) : null}
 
             <Text style={[type.heading, { marginTop: space(6), marginBottom: space(2) }]}>
@@ -158,14 +183,19 @@ export function FriendsScreen({
           </View>
         }
         renderItem={({ item }) => (
-          <Pressable onLongPress={() => confirmRemove(item)} style={styles.friend}>
-            <Avatar url={item.avatar_url} name={item.display_name} size={40} />
-            <Text style={[type.body, { flex: 1 }]} numberOfLines={1}>{item.display_name}</Text>
-            <Text style={type.small}>Hold to remove</Text>
+          <Pressable
+            onLongPress={() => confirmRemove(item)}
+            style={({ pressed }) => [styles.friend, pressed && { opacity: 0.7 }]}
+          >
+            <Avatar url={item.avatar_url} name={item.display_name} size={42} />
+            <Text style={[type.body, { flex: 1, fontWeight: '500' }]} numberOfLines={1}>
+              {item.display_name}
+            </Text>
+            <Text style={type.caption}>Hold to remove</Text>
           </Pressable>
         )}
         ListFooterComponent={
-          <View style={{ marginTop: space(10), alignItems: 'center', gap: space(2) }}>
+          <View style={styles.footer}>
             <Text style={type.small}>Signed in as {me.display_name}</Text>
             <Button label="Sign out" variant="ghost" onPress={onSignOut} />
           </View>
@@ -193,7 +223,7 @@ export function FriendsScreen({
           </View>
         </View>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -202,25 +232,51 @@ const styles = StyleSheet.create({
   card: {
     marginTop: space(5),
     backgroundColor: colors.surface,
-    borderRadius: 20,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     padding: space(5),
     alignItems: 'center',
     gap: space(2),
   },
-  qr: { padding: space(3), backgroundColor: '#FFFFFF', borderRadius: 14, marginBottom: space(2) },
-  code: { color: colors.text, fontSize: 28, fontWeight: '800', letterSpacing: 4, marginBottom: space(2) },
+  qr: { padding: space(3), backgroundColor: '#FFFFFF', borderRadius: radius.md, marginBottom: space(2) },
+  codePill: {
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,181,71,0.35)',
+    paddingHorizontal: space(5),
+    paddingVertical: space(2),
+    marginBottom: space(1),
+  },
+  code: { color: colors.accent, fontSize: 26, fontWeight: '800', letterSpacing: 4 },
   addRow: { flexDirection: 'row', gap: space(2), marginTop: space(3) },
   input: {
     flex: 1,
     backgroundColor: colors.surface,
     color: colors.text,
-    borderRadius: 14,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
     paddingHorizontal: space(4),
-    minHeight: 48,
+    minHeight: 50,
     fontSize: 16,
     letterSpacing: 2,
   },
-  message: { marginTop: space(3), fontSize: 14 },
-  friend: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(2) },
+  inputFocused: { borderColor: colors.accent },
+  alert: { marginTop: space(3), borderRadius: radius.sm, paddingHorizontal: space(3), paddingVertical: space(2) },
+  alertOk: { backgroundColor: colors.accentSoft },
+  alertErr: { backgroundColor: colors.dangerSoft },
+  message: { fontSize: 13 },
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 54 },
+  friend: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(3) },
+  footer: {
+    marginTop: space(8),
+    paddingTop: space(5),
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    alignItems: 'center',
+    gap: space(1),
+  },
   scanFooter: { position: 'absolute', left: space(6), right: space(6), bottom: 0 },
 });

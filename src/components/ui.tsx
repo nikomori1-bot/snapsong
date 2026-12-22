@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
-import { colors, space, type } from '../theme';
+import { colors, radius, space, type } from '../theme';
 
 export function Button({
   label,
@@ -37,7 +37,15 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={variant === 'primary' ? colors.bg : colors.text} />
       ) : (
-        <Text style={[styles.buttonText, variant === 'primary' && { color: colors.bg }]}>{label}</Text>
+        <Text
+          style={[
+            styles.buttonText,
+            variant === 'primary' && { color: colors.bg, fontWeight: '700' },
+            variant === 'ghost' && { color: colors.textDim },
+          ]}
+        >
+          {label}
+        </Text>
       )}
     </Pressable>
   );
@@ -45,10 +53,10 @@ export function Button({
 
 export function Avatar({ url, name, size = 36 }: { url?: string | null; name: string; size?: number }) {
   const r = { width: size, height: size, borderRadius: size / 2 };
-  if (url) return <Image source={{ uri: url }} style={[r, { backgroundColor: colors.surfaceHigh }]} />;
+  if (url) return <Image source={{ uri: url }} style={[r, styles.avatarImg]} />;
   return (
     <View style={[r, styles.avatarFallback]}>
-      <Text style={{ color: colors.text, fontWeight: '700', fontSize: size * 0.42 }}>
+      <Text style={{ color: colors.accent, fontWeight: '700', fontSize: size * 0.42 }}>
         {name.trim().charAt(0).toUpperCase() || '?'}
       </Text>
     </View>
@@ -59,26 +67,41 @@ export function Empty({ title, body, children }: { title: string; body?: string;
   return (
     <View style={styles.empty}>
       <Text style={[type.heading, { textAlign: 'center' }]}>{title}</Text>
-      {body ? <Text style={[type.small, { textAlign: 'center', marginTop: space(2) }]}>{body}</Text> : null}
-      {children ? <View style={{ marginTop: space(5), alignSelf: 'stretch' }}>{children}</View> : null}
+      {body ? <Text style={[type.small, { textAlign: 'center', marginTop: space(2), maxWidth: 280 }]}>{body}</Text> : null}
+      {children ? <View style={{ marginTop: space(6), alignSelf: 'stretch' }}>{children}</View> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 48,
+    minHeight: 50,
     paddingHorizontal: space(5),
-    borderRadius: 14,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primary: { backgroundColor: colors.accent },
-  secondary: { backgroundColor: colors.surfaceHigh },
-  ghost: { backgroundColor: 'transparent' },
+  secondary: {
+    backgroundColor: colors.surfaceHigh,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+  },
+  ghost: { backgroundColor: 'transparent', minHeight: 42 },
   disabled: { opacity: 0.4 },
-  pressed: { transform: [{ scale: 0.97 }], opacity: 0.9 },
-  buttonText: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  avatarFallback: { backgroundColor: colors.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
+  pressed: { transform: [{ scale: 0.975 }], opacity: 0.88 },
+  buttonText: { color: colors.text, fontSize: 15, fontWeight: '600', letterSpacing: -0.1 },
+  avatarImg: {
+    backgroundColor: colors.surfaceHigh,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  avatarFallback: {
+    backgroundColor: colors.surfaceHigh,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space(8) },
 });

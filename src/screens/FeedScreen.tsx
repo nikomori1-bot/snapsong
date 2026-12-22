@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View, useWindowDimensions, type ListViewToken } from 'react-native';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type ListViewToken,
+} from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
 import { largeArtwork } from '../lib/itunes';
 import { israelDate } from '../lib/israelTime';
 import { errorMessage, supabase, withPhotoUrls, type PostWithAuthor } from '../lib/supabase';
 import { SongRow } from '../components/SongRow';
 import { Avatar, Button, Empty } from '../components/ui';
-import { colors, space, type } from '../theme';
+import { colors, radius, space, type } from '../theme';
 
 export function FeedScreen({
   active,
@@ -107,18 +117,64 @@ export function FeedScreen({
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.text} />}
         getItemLayout={(_, index) => ({ length: pageHeight, offset: pageHeight * index, index })}
         renderItem={({ item }) => (
-          <View style={{ height: pageHeight }}>
+          <View style={{ height: pageHeight, backgroundColor: colors.bg }}>
+            {/* Blurred ambient backdrop lets any uncropped photo ratio fill the screen gracefully. */}
             <Image
               source={{ uri: item.photoUrl }}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
-              transition={150}
+              blurRadius={40}
               placeholder={{ uri: largeArtwork(item.artwork_url) }}
             />
-            <View style={[styles.top, { paddingTop: insets.top + space(3) }]}>
-              <Avatar url={item.author?.avatar_url} name={item.author?.display_name ?? '?'} />
-              <Text style={[type.heading, styles.shadow]}>{item.author?.display_name ?? 'Friend'}</Text>
+            <View style={styles.backdropDim} />
+            <Image
+              source={{ uri: item.photoUrl }}
+              style={StyleSheet.absoluteFill}
+              contentFit="contain"
+              transition={150}
+            />
+
+            {/* Top & bottom gradient scrims guarantee contrast on bright photos. */}
+            <View pointerEvents="none" style={styles.topScrim}>
+              <Svg width="100%" height={140} viewBox="0 0 100 140" preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id="topGrad" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#0B0B0C" stopOpacity="0.72" />
+                    <Stop offset="1" stopColor="#0B0B0C" stopOpacity="0" />
+                  </LinearGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100" height="140" fill="url(#topGrad)" />
+              </Svg>
             </View>
+            <View pointerEvents="none" style={styles.bottomScrim}>
+              <Svg width="100%" height={200} viewBox="0 0 100 200" preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id="botGrad" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#0B0B0C" stopOpacity="0" />
+                    <Stop offset="1" stopColor="#0B0B0C" stopOpacity="0.88" />
+                  </LinearGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100" height="200" fill="url(#botGrad)" />
+              </Svg>
+            </View>
+
+            <View style={[styles.top, { paddingTop: insets.top + space(3) }]}>
+              <View style={styles.authorRow}>
+                <Avatar url={item.author?.avatar_url} name={item.author?.display_name ?? '?'} size={38} />
+                <Text style={[type.heading, styles.shadow]} numberOfLines={1}>
+                  {item.author?.display_name ?? 'Friend'}
+                </Text>
+              </View>
+              {!postedToday ? (
+                <Pressable
+                  onPress={onGoPost}
+                  style={({ pressed }) => [styles.nudgePill, pressed && { opacity: 0.85 }]}
+                >
+                  <Text style={styles.nudgeText}>+ Post</Text>
+                </Pressable>
+              ) : null}
+            </View>
+
             <View style={styles.bottom}>
               <SongRow
                 playKey={item.id}
@@ -132,9 +188,15 @@ export function FeedScreen({
           </View>
         )}
       />
-      {!postedToday ? (
-        <View style={styles.nudge}>
-          <Button label="Post today's photo + song" onPress={onGoPost} />
+
+      {posts.length > 1 ? (
+        <View pointerEvents="none" style={styles.dots}>
+          {posts.map((p, i) => (
+            <View
+              key={p.id}
+              style={[styles.dot, i === visibleIndex && styles.dotActive]}
+            />
+          ))}
         </View>
       ) : null}
     </View>
@@ -143,16 +205,51 @@ export function FeedScreen({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
+  backdropDim: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(11,11,12,0.42)',
+  },
+  topScrim: { position: 'absolute', top: 0, left: 0, right: 0, height: 140 },
+  bottomScrim: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 200 },
   top: {
     position: 'absolute',
     left: 0,
     right: 0,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: space(3),
     paddingHorizontal: space(4),
   },
+  authorRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), flex: 1 },
   bottom: { position: 'absolute', left: space(3), right: space(3), bottom: space(4) },
-  shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 },
-  nudge: { position: 'absolute', top: '12%', left: space(6), right: space(6) },
+  shadow: { textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 8 },
+  nudgePill: {
+    backgroundColor: colors.accent,
+    borderRadius: radius.pill,
+    paddingHorizontal: space(3),
+    paddingVertical: space(2),
+  },
+  nudgeText: { color: colors.bg, fontSize: 13, fontWeight: '700' },
+  dots: {
+    position: 'absolute',
+    right: space(3),
+    top: '44%',
+    gap: 6,
+    alignItems: 'center',
+  },
+  dot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: 'rgba(244,242,238,0.35)',
+  },
+  dotActive: {
+    height: 16,
+    backgroundColor: colors.accent,
+  },
 });
