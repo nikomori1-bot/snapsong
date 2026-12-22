@@ -45,14 +45,34 @@ export type PostWithAuthor = Post & {
   photoUrl?: string;
 };
 
-/** Attach short-lived signed URLs for the (private) photos. */
+const SIGNED_URL_TTL_SEC = 60 * 60 * 6; // 6 hours
+const CACHE_MARGIN_MS = 60 * 60 * 1000; // refresh 1 hour before expiry
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+/** Attach short-lived signed URLs for the (private) photos, cached in memory. */
 export async function withPhotoUrls<T extends Post>(posts: T[]): Promise<(T & { photoUrl?: string })[]> {
   if (posts.length === 0) return [];
-  const { data } = await supabase.storage
-    .from('photos')
-    .createSignedUrls(posts.map((p) => p.photo_path), 60 * 60 * 6);
-  const byPath = new Map((data ?? []).map((d) => [d.path, d.signedUrl]));
-  return posts.map((p) => ({ ...p, photoUrl: byPath.get(p.photo_path) ?? undefined }));
+  const now = Date.now();
+  const missing: string[] = [];
+  for (const p of posts) {
+    const hit = signedUrlCache.get(p.photo_path);
+    if (!hit || hit.expiresAt <= now) {
+      missing.push(p.photo_path);
+    }
+  }
+  if (missing.length > 0) {
+    const uniqueMissing = [...new Set(missing)];
+    const { data } = await supabase.storage
+      .from('photos')
+      .createSignedUrls(uniqueMissing, SIGNED_URL_TTL_SEC);
+    const expiresAt = now + SIGNED_URL_TTL_SEC * 1000 - CACHE_MARGIN_MS;
+    for (const d of data ?? []) {
+      if (d.path && d.signedUrl) {
+        signedUrlCache.set(d.path, { url: d.signedUrl, expiresAt });
+      }
+    }
+  }
+  return posts.map((p) => ({ ...p, photoUrl: signedUrlCache.get(p.photo_path)?.url }));
 }
 
 export function errorMessage(e: unknown): string {

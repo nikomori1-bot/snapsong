@@ -80,9 +80,9 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
     setError(null);
     stop();
     try {
-      // Resize width to 1080 (preserving original aspect ratio) for fast uploads.
-      const rendered = await ImageManipulator.manipulate(photo).resize({ width: 1080 }).renderAsync();
-      const saved = await rendered.saveAsync({ compress: 0.78, format: SaveFormat.JPEG });
+      // Resize width to 960 (preserving original aspect ratio) so photos load fast on mobile data.
+      const rendered = await ImageManipulator.manipulate(photo).resize({ width: 960 }).renderAsync();
+      const saved = await rendered.saveAsync({ compress: 0.72, format: SaveFormat.JPEG });
       const bytes = await new File(saved.uri).arrayBuffer();
 
       const path = `${userId}/${Date.now()}.jpg`;
@@ -138,8 +138,6 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
       <View style={styles.photoCard}>
         {photo ? (
           <Pressable onPress={() => pick(false)} style={styles.photoBox} accessibilityLabel="Change photo">
-            <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={28} />
-            <View style={styles.photoDim} />
             <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="contain" />
           </Pressable>
         ) : (
@@ -252,14 +250,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
-  },
-  photoDim: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(11,11,12,0.45)',
   },
   photoEmpty: { alignItems: 'center', justifyContent: 'center' },
   photoActions: { flex: 1, gap: space(2) },

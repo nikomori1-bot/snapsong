@@ -70,9 +70,15 @@ export function HistoryCard({ post }: { post: Item }) {
     <View style={styles.card}>
       <Text style={styles.date}>{formatDay(post.post_date)}</Text>
       <View style={styles.photo}>
-        <Image source={{ uri: post.photoUrl }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={32} />
-        <View style={styles.photoDim} />
-        <Image source={{ uri: post.photoUrl }} style={StyleSheet.absoluteFill} contentFit="contain" transition={150} />
+        {post.photoUrl ? (
+          <Image
+            source={{ uri: post.photoUrl, cacheKey: post.photo_path }}
+            cachePolicy="memory-disk"
+            style={StyleSheet.absoluteFill}
+            contentFit="contain"
+            transition={120}
+          />
+        ) : null}
       </View>
       <SongRow
         playKey={`history-${post.id}`}
@@ -113,13 +119,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-  },
-  photoDim: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(11,11,12,0.42)',
   },
 });
