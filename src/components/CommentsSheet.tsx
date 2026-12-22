@@ -172,14 +172,23 @@ export function CommentsSheet({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <Pressable style={styles.backdropTap} onPress={onClose} />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <View
           style={[
             styles.sheet,
-            { paddingBottom: keyboardHeight > 0 ? keyboardHeight + space(2) : Math.max(insets.bottom, space(3)) },
+            {
+              paddingBottom: keyboardHeight > 0 ? space(3) : Math.max(insets.bottom, space(3)),
+              maxHeight: keyboardHeight > 0 ? '88%' : '76%',
+            },
           ]}
         >
           <View style={styles.handle} />
@@ -277,8 +286,8 @@ export function CommentsSheet({
               )}
             </Pressable>
           </View>
-        </KeyboardAvoidingView>
-      </View>
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -312,7 +321,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
     maxHeight: '76%',
-    minHeight: '42%',
+    minHeight: 220,
     paddingHorizontal: space(4),
   },
   handle: {

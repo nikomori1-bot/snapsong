@@ -27,6 +27,7 @@ const config: ExpoConfig = {
     permissions: ['android.permission.CAMERA', 'android.permission.POST_NOTIFICATIONS'],
     ...(hasFirebase ? { googleServicesFile: './google-services.json' } : {}),
     predictiveBackGestureEnabled: false,
+    softwareKeyboardLayoutMode: 'resize',
   },
   plugins: [
     '@react-native-google-signin/google-signin',
