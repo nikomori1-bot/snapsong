@@ -14,11 +14,11 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
+import { deleteDraftPhoto, draftPhotoExists, persistDraftPhoto } from '../lib/draftFiles';
+import { resizeImageToJpegBytes } from '../lib/imageUpload';
 import { largeArtwork, searchSongs, type Track } from '../lib/itunes';
 import { notifyFriends } from '../lib/notifications';
 import { errorMessage, supabase } from '../lib/supabase';
@@ -52,10 +52,7 @@ async function saveDraft(photoUri: string | null, track: Track | null) {
 async function clearDraft(photoUri?: string | null) {
   try {
     await AsyncStorage.removeItem(DRAFT_KEY);
-    if (photoUri && photoUri.includes('snapsong-draft-')) {
-      const f = new File(photoUri);
-      if (f.exists) f.delete();
-    }
+    deleteDraftPhoto(photoUri);
   } catch {
     // Ignore cleanup errors.
   }
@@ -100,12 +97,9 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
           return;
         }
         let restored = false;
-        if (draft.photoUri) {
-          const f = new File(draft.photoUri);
-          if (f.exists) {
-            setPhoto(draft.photoUri);
-            restored = true;
-          }
+        if (draft.photoUri && draftPhotoExists(draft.photoUri)) {
+          setPhoto(draft.photoUri);
+          restored = true;
         }
         if (draft.track?.previewUrl) {
           setTrack(draft.track);
@@ -165,18 +159,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
     if (res.canceled || !res.assets[0]) return;
 
     const pickedUri = res.assets[0].uri;
-    let storedUri = pickedUri;
-    try {
-      const dest = new File(Paths.document, `snapsong-draft-${Date.now()}.jpg`);
-      new File(pickedUri).copy(dest);
-      if (photo && photo.includes('snapsong-draft-')) {
-        const old = new File(photo);
-        if (old.exists) old.delete();
-      }
-      storedUri = dest.uri;
-    } catch {
-      // Fallback to picker URI if copying fails.
-    }
+    const storedUri = persistDraftPhoto(pickedUri, photo);
     setPhoto(storedUri);
     saveDraft(storedUri, track);
   }
@@ -192,14 +175,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
     const old = photo;
     setPhoto(null);
     setDraftNote(null);
-    if (old && old.includes('snapsong-draft-')) {
-      try {
-        const f = new File(old);
-        if (f.exists) f.delete();
-      } catch {
-        // Ignore.
-      }
-    }
+    deleteDraftPhoto(old);
     await saveDraft(null, track);
   }
 
@@ -209,9 +185,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
     setError(null);
     stop();
     try {
-      const rendered = await ImageManipulator.manipulate(photo).resize({ width: 960 }).renderAsync();
-      const saved = await rendered.saveAsync({ compress: 0.72, format: SaveFormat.JPEG });
-      const bytes = await new File(saved.uri).arrayBuffer();
+      const bytes = await resizeImageToJpegBytes(photo, 960, 0.72);
 
       const path = `${userId}/${Date.now()}.jpg`;
       const { error: upErr } = await supabase.storage

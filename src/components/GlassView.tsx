@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, type ComponentRef, type RefObject } from 'react';
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useTheme } from '../lib/theme';
 
@@ -78,24 +78,42 @@ export function GlassView({
         style,
       ]}
     >
-      <BlurView
-        blurTarget={blurTarget}
-        blurMethod="dimezisBlurViewSdk31Plus"
-        intensity={resolvedIntensity}
-        blurReductionFactor={2}
-        tint={tint}
-        style={[StyleSheet.absoluteFill, { borderRadius }]}
-      />
-      <View
-        pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            backgroundColor: fillBg,
-            borderRadius,
-          },
-        ]}
-      />
+      {Platform.OS === 'web' ? (
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: fillBg,
+              borderRadius,
+              // @ts-expect-error backdropFilter is valid on react-native-web
+              backdropFilter: `blur(${overMedia ? 20 : 28}px) saturate(1.4)`,
+              WebkitBackdropFilter: `blur(${overMedia ? 20 : 28}px) saturate(1.4)`,
+            },
+          ]}
+        />
+      ) : (
+        <>
+          <BlurView
+            blurTarget={blurTarget}
+            blurMethod="dimezisBlurViewSdk31Plus"
+            intensity={resolvedIntensity}
+            blurReductionFactor={2}
+            tint={tint}
+            style={[StyleSheet.absoluteFill, { borderRadius }]}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: fillBg,
+                borderRadius,
+              },
+            ]}
+          />
+        </>
+      )}
       {children}
     </View>
   );

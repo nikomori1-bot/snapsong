@@ -14,16 +14,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
-import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
 import { GOOGLE_WEB_CLIENT_ID } from '../config';
+import {
+  configureGoogleAuth,
+  isGoogleInProgressError,
+  signInWithGoogle,
+} from '../lib/googleAuth';
 import { errorMessage, supabase } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { Button } from '../components/ui';
 import { radius, space } from '../theme';
 
-if (GOOGLE_WEB_CLIENT_ID) {
-  GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
-}
+configureGoogleAuth();
+const showGoogleBtn = Platform.OS === 'web' || !!GOOGLE_WEB_CLIENT_ID;
 
 function InputIcon({ kind, color }: { kind: 'name' | 'email' | 'password'; color: string }) {
   if (kind === 'name') {
@@ -131,21 +134,11 @@ export function SignInScreen() {
     Keyboard.dismiss();
     setError(null);
     setNotice(null);
-    if (!GOOGLE_WEB_CLIENT_ID) {
-      setError('Google sign-in is not configured in this build yet.');
-      return;
-    }
     setGoogleBusy(true);
     try {
-      await GoogleSignin.hasPlayServices();
-      const res = await GoogleSignin.signIn();
-      if (!isSuccessResponse(res)) return;
-      const idToken = res.data.idToken;
-      if (!idToken) throw new Error('Google did not return a sign-in token.');
-      const { error: authError } = await supabase.auth.signInWithIdToken({ provider: 'google', token: idToken });
-      if (authError) throw authError;
+      await signInWithGoogle();
     } catch (e) {
-      if (isErrorWithCode(e) && e.code === statusCodes.IN_PROGRESS) return;
+      if (isGoogleInProgressError(e)) return;
       setError(errorMessage(e));
     } finally {
       setGoogleBusy(false);
@@ -236,7 +229,7 @@ export function SignInScreen() {
               ) : null}
             </View>
 
-            {GOOGLE_WEB_CLIENT_ID ? (
+            {showGoogleBtn ? (
               <Pressable
                 onPress={signInGoogle}
                 disabled={busy || googleBusy}

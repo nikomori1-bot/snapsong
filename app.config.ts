@@ -29,6 +29,20 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: false,
     softwareKeyboardLayoutMode: 'resize',
   },
+  web: {
+    name: 'Snapsong',
+    shortName: 'Snapsong',
+    bundler: 'metro',
+    output: 'single',
+    favicon: './assets/icon.png',
+    display: 'standalone',
+    backgroundColor: '#0F0F10',
+    themeColor: '#0F0F10',
+    description: 'One photo and one song a day with your friends.',
+  },
+  ...(process.env.WEB_BASE_URL
+    ? { experiments: { baseUrl: process.env.WEB_BASE_URL } }
+    : {}),
   plugins: [
     '@react-native-google-signin/google-signin',
     'expo-audio',

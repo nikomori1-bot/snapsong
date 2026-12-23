@@ -8,10 +8,9 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { File, Paths } from 'expo-file-system';
-import * as MediaLibrary from 'expo-media-library';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { savePhotoToDevice } from '../lib/savePhoto';
 import { useTheme } from '../lib/theme';
 import { radius, space } from '../theme';
 
@@ -38,15 +37,8 @@ export function PhotoViewerModal({
     setSaving(true);
     setStatus(null);
     try {
-      const perm = await MediaLibrary.requestPermissionsAsync(true);
-      if (!perm.granted) {
-        setStatus({ text: 'Photo library permission is needed to save.', ok: false });
-        return;
-      }
-      const target = new File(Paths.cache, `snapsong-${Date.now()}.jpg`);
-      const downloaded = await File.downloadFileAsync(photoUrl, target, { idempotent: true });
-      await MediaLibrary.Asset.create(downloaded.uri);
-      setStatus({ text: 'Saved to gallery', ok: true });
+      const result = await savePhotoToDevice(photoUrl);
+      setStatus(result);
     } catch {
       setStatus({ text: "Couldn't save photo. Try again.", ok: false });
     } finally {

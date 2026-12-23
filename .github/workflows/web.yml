@@ -1,0 +1,71 @@
+name: Deploy Web PWA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Export Expo Web PWA
+        env:
+          WEB_BASE_URL: /snapsong
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+        run: npx expo export --platform web --output-dir dist
+
+      - name: Add iPhone standalone PWA meta tags & icons
+        run: |
+          cp assets/icon.png dist/apple-touch-icon.png
+          cp assets/icon.png dist/icon-512.png
+          touch dist/.nojekyll
+          node -e '
+            const fs = require("fs");
+            const p = "dist/index.html";
+            let html = fs.readFileSync(p, "utf8");
+            // Ensure viewport-fit=cover so standalone app fills the notch / Dynamic Island area.
+            html = html.replace(
+              /content="width=device-width[^"]*"/,
+              `content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"`
+            );
+            const tags = [
+              `<link rel="manifest" href="./manifest.json" />`,
+              `<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />`,
+              `<meta name="apple-mobile-web-app-capable" content="yes" />`,
+              `<meta name="mobile-web-app-capable" content="yes" />`,
+              `<meta name="apple-mobile-web-app-title" content="Snapsong" />`,
+              `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />`,
+              `<meta name="theme-color" content="#0F0F10" />`,
+            ].join("\n    ");
+            html = html.replace("</head>", `    ${tags}\n  </head>`);
+            fs.writeFileSync(p, html);
+          '
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

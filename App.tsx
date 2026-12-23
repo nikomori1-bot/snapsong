@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, Keyboard, Linking, Platform, Pressable, Sc
 import { StatusBar } from 'expo-status-bar';
 import { BlurTargetView } from 'expo-blur';
 import * as ExpoLinking from 'expo-linking';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { signOutGoogle } from './src/lib/googleAuth';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { Session } from '@supabase/supabase-js';
@@ -192,7 +192,7 @@ function Main({ userId }: { userId: string }) {
   async function signOut() {
     stop();
     await supabase.from('push_tokens').delete().eq('user_id', userId);
-    await GoogleSignin.signOut().catch(() => {});
+    await signOutGoogle();
     await supabase.auth.signOut();
   }
 

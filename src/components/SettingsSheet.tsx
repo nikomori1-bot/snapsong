@@ -14,10 +14,9 @@ import {
 } from 'react-native';
 import * as Application from 'expo-application';
 import * as ImagePicker from 'expo-image-picker';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { File } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { resizeImageToJpegBytes } from '../lib/imageUpload';
 import {
   getNotifPrefs,
   registerPushToken,
@@ -136,11 +135,7 @@ export function SettingsSheet({
 
     setUploadingAvatar(true);
     try {
-      const rendered = await ImageManipulator.manipulate(res.assets[0].uri)
-        .resize({ width: 256 })
-        .renderAsync();
-      const saved = await rendered.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
-      const bytes = await new File(saved.uri).arrayBuffer();
+      const bytes = await resizeImageToJpegBytes(res.assets[0].uri, 256, 0.8);
 
       const path = `${me.id}/avatar-${Date.now()}.jpg`;
       const { error: upErr } = await supabase.storage
