@@ -125,7 +125,7 @@ export function FriendsScreen({
   return (
     <KeyboardAvoidingView
       style={[styles.screen, { paddingTop: insets.top + space(3), backgroundColor: colors.bg }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <FlatList
         data={friends}
@@ -194,6 +194,9 @@ export function FriendsScreen({
                 placeholderTextColor={colors.textDim}
                 autoCapitalize="characters"
                 autoCorrect={false}
+                autoComplete="off"
+                importantForAutofill="no"
+                multiline={false}
                 style={[
                   styles.input,
                   {

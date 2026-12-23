@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { BlurTargetView } from 'expo-blur';
 import * as ExpoLinking from 'expo-linking';
@@ -121,8 +121,20 @@ function Main({ userId }: { userId: string }) {
   const [todayPost, setTodayPost] = useState<(Post & { photoUrl?: string }) | null | undefined>(undefined);
   const [refreshKey, setRefreshKey] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [update, setUpdate] = useState<LatestRelease | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s = Keyboard.addListener(showEv, () => setKeyboardOpen(true));
+    const h = Keyboard.addListener(hideEv, () => setKeyboardOpen(false));
+    return () => {
+      s.remove();
+      h.remove();
+    };
+  }, []);
 
   const loadMe = useCallback(async () => {
     const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
@@ -269,46 +281,48 @@ function Main({ userId }: { userId: string }) {
           </View>
         ) : null}
 
-        {/* Floating Liquid Glass capsule tab bar */}
-        <View pointerEvents="box-none" style={[styles.tabWrap, { bottom: Math.max(insets.bottom, 12) }]}>
-          <GlassView borderRadius={999} overMedia={overMedia} style={styles.tabShadow}>
-            <View style={styles.tabCapsule}>
-              {TABS.map((t) => {
-                const selected = t.key === tab;
-                const needsPost = t.key === 'post' && !postedToday;
-                const tint = selected
-                  ? overMedia
-                    ? '#FFFFFF'
-                    : colors.accent
-                  : overMedia
-                    ? 'rgba(255,255,255,0.72)'
-                    : colors.textDim;
-                return (
-                  <Pressable
-                    key={t.key}
-                    onPress={() => go(t.key)}
-                    style={({ pressed }) => [
-                      styles.tab,
-                      selected && {
-                        backgroundColor: overMedia ? 'rgba(255,255,255,0.22)' : colors.surfaceHigh,
-                      },
-                      pressed && { opacity: 0.78 },
-                    ]}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={needsPost ? 'Post, not posted today' : t.label}
-                  >
-                    <View style={styles.iconWrap}>
-                      <TabIcon tab={t.key} color={tint} />
-                      {needsPost ? <View style={[styles.badgeDot, { backgroundColor: colors.danger }]} /> : null}
-                    </View>
-                    <Text style={[styles.tabLabel, { color: tint }]}>{t.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </GlassView>
-        </View>
+        {/* Floating Liquid Glass capsule tab bar (hidden while keyboard is open so inputs never collide) */}
+        {!keyboardOpen ? (
+          <View pointerEvents="box-none" style={[styles.tabWrap, { bottom: Math.max(insets.bottom, 12) }]}>
+            <GlassView borderRadius={999} overMedia={overMedia} style={styles.tabShadow}>
+              <View style={styles.tabCapsule}>
+                {TABS.map((t) => {
+                  const selected = t.key === tab;
+                  const needsPost = t.key === 'post' && !postedToday;
+                  const tint = selected
+                    ? overMedia
+                      ? '#FFFFFF'
+                      : colors.accent
+                    : overMedia
+                      ? 'rgba(255,255,255,0.72)'
+                      : colors.textDim;
+                  return (
+                    <Pressable
+                      key={t.key}
+                      onPress={() => go(t.key)}
+                      style={({ pressed }) => [
+                        styles.tab,
+                        selected && {
+                          backgroundColor: overMedia ? 'rgba(255,255,255,0.22)' : colors.surfaceHigh,
+                        },
+                        pressed && { opacity: 0.78 },
+                      ]}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={needsPost ? 'Post, not posted today' : t.label}
+                    >
+                      <View style={styles.iconWrap}>
+                        <TabIcon tab={t.key} color={tint} />
+                        {needsPost ? <View style={[styles.badgeDot, { backgroundColor: colors.danger }]} /> : null}
+                      </View>
+                      <Text style={[styles.tabLabel, { color: tint }]}>{t.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </GlassView>
+          </View>
+        ) : null}
 
         <SettingsSheet
           visible={settingsOpen}

@@ -2,7 +2,6 @@ import { createContext, useContext, useRef, type ComponentRef, type RefObject } 
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useTheme } from '../lib/theme';
-import { MEDIA_GLASS_BG, MEDIA_GLASS_BORDER } from '../theme';
 
 type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
 
@@ -45,27 +44,27 @@ export function GlassView({
   const { isDark } = useTheme();
   const blurTarget = useBlurTarget();
 
-  const resolvedIntensity = intensity ?? (overMedia ? 26 : isDark ? 45 : 55);
+  const resolvedIntensity = intensity ?? (overMedia ? 44 : isDark ? 62 : 70);
   const tint = overMedia ? 'dark' : isDark ? 'systemMaterialDark' : 'systemMaterialLight';
   const fillBg = overMedia
-    ? MEDIA_GLASS_BG
+    ? 'rgba(0, 0, 0, 0.28)'
     : isDark
-      ? 'rgba(28, 28, 30, 0.56)'
-      : 'rgba(255, 255, 255, 0.62)';
+      ? 'rgba(28, 28, 30, 0.44)'
+      : 'rgba(255, 255, 255, 0.50)';
   const outerBorder = activeBorderColor
     ? activeBorderColor
     : overMedia
-      ? MEDIA_GLASS_BORDER
+      ? 'rgba(255, 255, 255, 0.28)'
       : isDark
-        ? 'rgba(255, 255, 255, 0.16)'
-        : 'rgba(0, 0, 0, 0.10)';
+        ? 'rgba(255, 255, 255, 0.20)'
+        : 'rgba(0, 0, 0, 0.12)';
   const topHighlight = activeBorderColor
     ? activeBorderColor
     : overMedia
-      ? 'rgba(255, 255, 255, 0.34)'
+      ? 'rgba(255, 255, 255, 0.45)'
       : isDark
-        ? 'rgba(255, 255, 255, 0.28)'
-        : 'rgba(255, 255, 255, 0.92)';
+        ? 'rgba(255, 255, 255, 0.36)'
+        : 'rgba(255, 255, 255, 0.96)';
 
   return (
     <View
@@ -83,7 +82,7 @@ export function GlassView({
         blurTarget={blurTarget}
         blurMethod="dimezisBlurViewSdk31Plus"
         intensity={resolvedIntensity}
-        blurReductionFactor={3}
+        blurReductionFactor={2}
         tint={tint}
         style={[StyleSheet.absoluteFill, { borderRadius }]}
       />

@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as Application from 'expo-application';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File } from 'expo-file-system';
@@ -392,6 +393,10 @@ export function SettingsSheet({
                 onSignOut();
               }}
             />
+
+            <Text style={[styles.versionText, { color: colors.textDim }]}>
+              Snapsong {Application.nativeApplicationVersion ?? '0.1.0'} ({Application.nativeBuildVersion ?? 'dev'})
+            </Text>
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -514,4 +519,5 @@ const styles = StyleSheet.create({
   },
   itemTitle: { fontSize: 15, fontWeight: '600' },
   itemDesc: { fontSize: 12, marginTop: 2, lineHeight: 16 },
+  versionText: { fontSize: 12, textAlign: 'center', marginTop: space(1), opacity: 0.75 },
 });

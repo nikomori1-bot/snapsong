@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -69,11 +70,23 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
   const [draftNote, setDraftNote] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [results, setResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s = Keyboard.addListener(showEv, () => setKeyboardOpen(true));
+    const h = Keyboard.addListener(hideEv, () => setKeyboardOpen(false));
+    return () => {
+      s.remove();
+      h.remove();
+    };
+  }, []);
 
   // Restore any unsent draft photo/song saved within the last 10 minutes.
   useEffect(() => {
@@ -111,6 +124,12 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
   // Debounced song search.
   useEffect(() => {
     if (track) return;
+    if (query.trim().length < 2) {
+      abort.current?.abort();
+      setResults([]);
+      setSearching(false);
+      return;
+    }
     const t = setTimeout(async () => {
       abort.current?.abort();
       const ctrl = new AbortController();
@@ -123,7 +142,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
       } finally {
         if (!ctrl.signal.aborted) setSearching(false);
       }
-    }, 350);
+    }, 320);
     return () => clearTimeout(t);
   }, [query, track]);
 
@@ -137,7 +156,6 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
       setError(fromCamera ? 'Camera permission is needed to take a photo.' : 'Photo access is needed to pick a photo.');
       return;
     }
-    // Keep the photo's natural aspect ratio — no forced cropping required.
     const opts: ImagePicker.ImagePickerOptions = {
       mediaTypes: ['images'],
       quality: 0.9,
@@ -164,6 +182,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
   }
 
   function selectTrack(next: Track | null) {
+    Keyboard.dismiss();
     setTrack(next);
     setDraftNote(null);
     saveDraft(photo, next);
@@ -190,7 +209,6 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
     setError(null);
     stop();
     try {
-      // Resize width to 960 (preserving original aspect ratio) so photos load fast on mobile data.
       const rendered = await ImageManipulator.manipulate(photo).resize({ width: 960 }).renderAsync();
       const saved = await rendered.saveAsync({ compress: 0.72, format: SaveFormat.JPEG });
       const bytes = await new File(saved.uri).arrayBuffer();
@@ -235,57 +253,65 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
     }
   }
 
+  const isSearchingSong = keyboardOpen && !track;
+
   return (
     <KeyboardAvoidingView
       style={[styles.screen, { paddingTop: insets.top + space(3), backgroundColor: colors.bg }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>Post today</Text>
-        <Text style={[styles.subtitle, { color: colors.textDim }]}>
-          Any photo ratio works. Drafts stay saved for 10 min.
+        <Text style={[styles.title, { color: colors.text }]}>
+          {isSearchingSong ? 'Pick a song' : 'Post today'}
         </Text>
+        {!isSearchingSong ? (
+          <Text style={[styles.subtitle, { color: colors.textDim }]}>
+            Any photo ratio works. Drafts stay saved for 10 min.
+          </Text>
+        ) : null}
       </View>
 
-      {draftNote ? (
+      {draftNote && !isSearchingSong ? (
         <View style={[styles.draftBanner, { backgroundColor: colors.accentSoft }]}>
           <Text style={{ color: colors.accent, fontSize: 13 }}>{draftNote}</Text>
         </View>
       ) : null}
 
-      <View
-        style={[
-          styles.photoCard,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-        ]}
-      >
-        {photo ? (
-          <Pressable
-            onPress={() => pick(false)}
-            style={[styles.photoBox, { backgroundColor: colors.bg, borderColor: colors.borderStrong }]}
-            accessibilityLabel="Change photo"
-          >
-            <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="contain" />
-          </Pressable>
-        ) : (
-          <View
-            style={[
-              styles.photoBox,
-              styles.photoEmpty,
-              { backgroundColor: colors.bg, borderColor: colors.borderStrong },
-            ]}
-          >
-            <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '500' }}>No photo</Text>
-          </View>
-        )}
-        <View style={styles.photoActions}>
-          <Button label="Take photo" onPress={() => pick(true)} variant="secondary" />
-          <Button label="From gallery" onPress={() => pick(false)} variant="secondary" />
+      {!isSearchingSong ? (
+        <View
+          style={[
+            styles.photoCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           {photo ? (
-            <Button label="Remove" onPress={removePhoto} variant="ghost" style={{ minHeight: 36 }} />
-          ) : null}
+            <Pressable
+              onPress={() => pick(false)}
+              style={[styles.photoBox, { backgroundColor: colors.bg, borderColor: colors.borderStrong }]}
+              accessibilityLabel="Change photo"
+            >
+              <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="contain" />
+            </Pressable>
+          ) : (
+            <View
+              style={[
+                styles.photoBox,
+                styles.photoEmpty,
+                { backgroundColor: colors.bg, borderColor: colors.borderStrong },
+              ]}
+            >
+              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '500' }}>No photo</Text>
+            </View>
+          )}
+          <View style={styles.photoActions}>
+            <Button label="Take photo" onPress={() => pick(true)} variant="secondary" />
+            <Button label="From gallery" onPress={() => pick(false)} variant="secondary" />
+            {photo ? (
+              <Button label="Remove" onPress={removePhoto} variant="ghost" style={{ minHeight: 36 }} />
+            ) : null}
+          </View>
         </View>
-      </View>
+      ) : null}
 
       {track ? (
         <View style={{ marginTop: space(5), gap: space(2) }}>
@@ -310,7 +336,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
           />
         </View>
       ) : (
-        <View style={{ flex: 1, marginTop: space(4) }}>
+        <View style={{ flex: 1, marginTop: space(isSearchingSong ? 3 : 4) }}>
           <View
             style={[
               styles.searchBar,
@@ -334,15 +360,35 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
               style={[styles.searchInput, { color: colors.text }]}
               returnKeyType="search"
               autoCorrect={false}
+              autoCapitalize="none"
+              autoComplete="off"
+              importantForAutofill="no"
+              multiline={false}
+              numberOfLines={1}
+              underlineColorAndroid="transparent"
+              textAlignVertical="center"
             />
+            {query.length > 0 ? (
+              <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
+                <Text style={{ color: colors.textDim, fontSize: 16, fontWeight: '600', paddingHorizontal: 4 }}>
+                  ×
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
+
           {searching ? (
             <ActivityIndicator color={colors.accent} style={{ marginTop: space(4) }} />
           ) : results.length === 0 && query.trim().length < 2 ? (
             <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(3), paddingHorizontal: space(1) }}>
               Powered by iTunes free 30-second song previews.
             </Text>
+          ) : results.length === 0 && query.trim().length >= 2 ? (
+            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(3), paddingHorizontal: space(1) }}>
+              No matching songs found.
+            </Text>
           ) : null}
+
           {results.length > 0 ? (
             <View
               style={[
@@ -388,13 +434,15 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
           <Text style={{ color: colors.danger, fontSize: 13 }}>{error}</Text>
         </View>
       ) : null}
-      <Button
-        label={photo && track ? 'Share with friends' : photo ? 'Pick a song to post' : 'Add a photo to post'}
-        onPress={share}
-        disabled={!photo || !track}
-        loading={posting}
-        style={{ marginBottom: insets.bottom + TAB_BAR_CLEARANCE - 16 }}
-      />
+      {!isSearchingSong ? (
+        <Button
+          label={photo && track ? 'Share with friends' : photo ? 'Pick a song to post' : 'Add a photo to post'}
+          onPress={share}
+          disabled={!photo || !track}
+          loading={posting}
+          style={{ marginBottom: insets.bottom + TAB_BAR_CLEARANCE - 16 }}
+        />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -435,12 +483,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     paddingHorizontal: 14,
-    minHeight: 46,
+    height: 48,
   },
   searchInput: {
     flex: 1,
+    height: 46,
     fontSize: 16,
-    paddingVertical: 10,
+    paddingVertical: 0,
+    includeFontPadding: false,
   },
   resultsCard: {
     flex: 1,
