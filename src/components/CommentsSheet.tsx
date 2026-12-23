@@ -15,8 +15,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { addFriendById, errorMessage, supabase, type PostComment } from '../lib/supabase';
+import {
+  addFriendById,
+  errorMessage,
+  fetchCommentLikes,
+  supabase,
+  toggleCommentLike,
+  type PostComment,
+} from '../lib/supabase';
 import { useTheme } from '../lib/theme';
+import { LikeButton } from './LikeButton';
 import { Avatar, Button } from './ui';
 import { radius, space } from '../theme';
 
@@ -87,6 +95,8 @@ export function CommentsSheet({
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const [comments, setComments] = useState<PostComment[]>([]);
+  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [selectedUser, setSelectedUser] = useState<PostComment | null>(null);
   const [addingFriend, setAddingFriend] = useState(false);
@@ -127,12 +137,45 @@ export function CommentsSheet({
       setComments(list);
       onCountChange(postId, list.length);
       setFriendIds(new Set(((fRes.data ?? []) as { friend_id: string }[]).map((r) => r.friend_id)));
+
+      const likes = await fetchCommentLikes(list.map((c) => c.id), currentUserId);
+      setLikeCounts(likes.counts);
+      setLikedIds(likes.likedIds);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setLoading(false);
     }
   }, [postId, currentUserId, onCountChange]);
+
+  async function handleToggleCommentLike(commentId: string) {
+    const wasLiked = likedIds.has(commentId);
+    setLikedIds((prev) => {
+      const next = new Set(prev);
+      if (wasLiked) next.delete(commentId);
+      else next.add(commentId);
+      return next;
+    });
+    setLikeCounts((prev) => ({
+      ...prev,
+      [commentId]: Math.max(0, (prev[commentId] ?? 0) + (wasLiked ? -1 : 1)),
+    }));
+    try {
+      await toggleCommentLike(commentId, currentUserId, wasLiked);
+    } catch {
+      // Revert on failure
+      setLikedIds((prev) => {
+        const next = new Set(prev);
+        if (wasLiked) next.add(commentId);
+        else next.delete(commentId);
+        return next;
+      });
+      setLikeCounts((prev) => ({
+        ...prev,
+        [commentId]: Math.max(0, (prev[commentId] ?? 0) + (wasLiked ? 1 : -1)),
+      }));
+    }
+  }
 
   useEffect(() => {
     if (visible && postId) {
@@ -323,6 +366,12 @@ export function CommentsSheet({
                       <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{item.body}</Text>
                       {canDelete ? null : null}
                     </View>
+                    <LikeButton
+                      liked={likedIds.has(item.id)}
+                      count={likeCounts[item.id] ?? 0}
+                      onPress={() => handleToggleCommentLike(item.id)}
+                      minimal
+                    />
                   </Pressable>
                 );
               }}

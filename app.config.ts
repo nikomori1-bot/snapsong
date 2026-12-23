@@ -36,6 +36,7 @@ const config: ExpoConfig = {
     ['expo-notifications', { color: '#FFB547' }],
     ['expo-camera', { cameraPermission: 'Snapsong uses the camera to take your daily photo and scan friend codes.' }],
     ['expo-image-picker', { photosPermission: 'Snapsong lets you pick your daily photo from your gallery.' }],
+    ['expo-media-library', { savePhotosPermission: 'Snapsong lets you save photos to your gallery.' }],
     ['expo-build-properties', { android: { usesCleartextTraffic: false, buildArchs: ['arm64-v8a'] } }],
   ],
 };

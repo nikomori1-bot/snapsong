@@ -12,13 +12,18 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
+import { israelDate } from '../lib/israelTime';
 import {
   errorMessage,
   fetchCommentCounts,
+  fetchPostLikes,
+  fetchProfileStats,
   supabase,
+  togglePostLike,
   withPhotoUrls,
   type Post,
   type Profile,
+  type ProfileStats,
 } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { HistoryCard } from '../screens/HistoryScreen';
@@ -48,6 +53,17 @@ export function AccessCardIcon({ color, filled = false, size = 16 }: { color: st
   );
 }
 
+function FlameIcon({ color, size = 14 }: { color: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 2.5c.8 3.2 4.5 5.4 4.5 9.8a4.5 4.5 0 1 1-9 0c0-1.6.6-2.9 1.6-4.1-.2 1.3.4 2.2 1.3 2.7-.2-2.9.6-6.2 1.6-8.4Z"
+        fill={color}
+      />
+    </Svg>
+  );
+}
+
 export function FriendHistorySheet({
   visible,
   friend,
@@ -68,8 +84,11 @@ export function FriendHistorySheet({
   const { colors } = useTheme();
   const { play, stop } = useAudio();
   const insets = useSafeAreaInsets();
+  const [stats, setStats] = useState<ProfileStats | null>(null);
   const [posts, setPosts] = useState<Item[]>([]);
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
+  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [activeCommentPost, setActiveCommentPost] = useState<Item | null>(null);
   const [visibleIndex, setVisibleIndex] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -77,52 +96,77 @@ export function FriendHistorySheet({
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!friend || !hasCardFromThem) {
+    if (!friend) {
       setPosts([]);
+      setStats(null);
       setCommentCounts({});
+      setLikeCounts({});
+      setLikedIds(new Set());
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      const { data, error: qErr } = await supabase
-        .from('posts')
-        .select('*')
-        .eq('user_id', friend.id)
-        .order('post_date', { ascending: false })
-        .limit(366);
-      if (qErr) throw qErr;
-      const raw = (data ?? []) as Post[];
-      const [hydrated, counts] = await Promise.all([
-        withPhotoUrls(raw),
-        fetchCommentCounts(raw.map((p) => p.id)),
+      const today = israelDate();
+      // Friends can always see stats + today's post; past posts require an Access Card (also enforced by RLS).
+      const postsQuery = hasCardFromThem
+        ? supabase
+            .from('posts')
+            .select('*')
+            .eq('user_id', friend.id)
+            .order('post_date', { ascending: false })
+            .limit(366)
+        : supabase
+            .from('posts')
+            .select('*')
+            .eq('user_id', friend.id)
+            .eq('post_date', today)
+            .limit(1);
+
+      const [statsRes, postsRes] = await Promise.all([
+        fetchProfileStats(friend.id),
+        postsQuery,
       ]);
+      if (postsRes.error) throw postsRes.error;
+
+      const raw = (postsRes.data ?? []) as Post[];
+      const ids = raw.map((p) => p.id);
+      const [hydrated, counts, likes] = await Promise.all([
+        withPhotoUrls(raw),
+        fetchCommentCounts(ids),
+        fetchPostLikes(ids, currentUserId),
+      ]);
+
+      setStats(statsRes);
       setPosts(hydrated);
       setVisibleIndex(0);
       setCommentCounts(counts);
+      setLikeCounts(likes.counts);
+      setLikedIds(likes.likedIds);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setLoading(false);
     }
-  }, [friend, hasCardFromThem]);
+  }, [friend, hasCardFromThem, currentUserId]);
 
   useEffect(() => {
     if (visible && friend) load();
     else {
       stop();
       setPosts([]);
+      setStats(null);
       setVisibleIndex(0);
       setError(null);
       setActiveCommentPost(null);
     }
   }, [visible, friend, load, stop]);
 
-  // Auto-play the song preview for whichever friend post is currently in view.
+  // Auto-play the song preview for whichever post is currently in view.
   useEffect(() => {
     const p = posts[visibleIndex];
-    if (visible && hasCardFromThem && p) play(`history-${p.id}`, p.preview_url);
-  }, [visible, hasCardFromThem, visibleIndex, posts, play]);
+    if (visible && p) play(`history-${p.id}`, p.preview_url);
+  }, [visible, visibleIndex, posts, play]);
 
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems.find((v) => v.isViewable);
@@ -133,6 +177,37 @@ export function FriendHistorySheet({
     setCommentCounts((prev) => ({ ...prev, [postId]: count }));
   }, []);
 
+  const handleToggleLike = useCallback(
+    async (postId: string) => {
+      const wasLiked = likedIds.has(postId);
+      setLikedIds((prev) => {
+        const next = new Set(prev);
+        if (wasLiked) next.delete(postId);
+        else next.add(postId);
+        return next;
+      });
+      setLikeCounts((prev) => ({
+        ...prev,
+        [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? -1 : 1)),
+      }));
+      try {
+        await togglePostLike(postId, currentUserId, wasLiked);
+      } catch {
+        setLikedIds((prev) => {
+          const next = new Set(prev);
+          if (wasLiked) next.add(postId);
+          else next.delete(postId);
+          return next;
+        });
+        setLikeCounts((prev) => ({
+          ...prev,
+          [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? 1 : -1)),
+        }));
+      }
+    },
+    [likedIds, currentUserId],
+  );
+
   async function toggle() {
     if (!friend || toggling) return;
     setToggling(true);
@@ -142,6 +217,8 @@ export function FriendHistorySheet({
       setToggling(false);
     }
   }
+
+  const streak = stats?.current_streak ?? 0;
 
   return (
     <Modal
@@ -170,13 +247,13 @@ export function FriendHistorySheet({
             <>
               <View style={[styles.header, { borderBottomColor: colors.border }]}>
                 <View style={styles.headerLeft}>
-                  <Avatar url={friend.avatar_url} name={friend.display_name} size={38} />
+                  <Avatar url={friend.avatar_url} name={friend.display_name} size={42} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
                       {friend.display_name}
                     </Text>
                     <Text style={{ color: colors.textDim, fontSize: 12 }}>
-                      {hasCardFromThem ? 'Access Card unlocked' : 'No Access Card yet'}
+                      {hasCardFromThem ? 'Access Card unlocked' : 'Friend profile'}
                     </Text>
                   </View>
                 </View>
@@ -185,85 +262,150 @@ export function FriendHistorySheet({
                 </Pressable>
               </View>
 
-              {/* Toggle giving/revoking your own Access Card to this friend */}
-              <Pressable
-                onPress={toggle}
-                disabled={toggling}
-                style={({ pressed }) => [
-                  styles.cardToggle,
-                  {
-                    backgroundColor: gaveCard ? colors.accentSoft : colors.bg,
-                    borderColor: gaveCard ? colors.accent : colors.border,
-                  },
-                  pressed && { opacity: 0.8 },
-                ]}
-              >
-                <AccessCardIcon
-                  color={gaveCard ? colors.accent : colors.textDim}
-                  filled={gaveCard}
-                  size={18}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.toggleTitle, { color: colors.text }]}>
-                    {gaveCard ? 'Has your Access Card' : 'Give Access Card'}
-                  </Text>
-                  <Text style={{ color: colors.textDim, fontSize: 12 }}>
-                    {gaveCard
-                      ? 'Can view your full post history · Tap to revoke'
-                      : 'Let them browse all your past posts'}
-                  </Text>
-                </View>
-                {toggling ? (
-                  <ActivityIndicator color={colors.accent} size="small" />
-                ) : (
-                  <Text style={{ color: gaveCard ? colors.accent : colors.textDim, fontSize: 13, fontWeight: '600' }}>
-                    {gaveCard ? 'On' : 'Off'}
-                  </Text>
-                )}
-              </Pressable>
+              <FlatList
+                data={posts}
+                keyExtractor={(p) => p.id}
+                onViewableItemsChanged={onViewable}
+                viewabilityConfig={{ itemVisiblePercentThreshold: 55 }}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingVertical: space(3), gap: space(4) }}
+                ListHeaderComponent={
+                  <View style={{ gap: space(3) }}>
+                    {/* Stats row: Days in app, Daily streak, Total posts */}
+                    <View
+                      style={[
+                        styles.statsCard,
+                        { backgroundColor: colors.bg, borderColor: colors.border },
+                      ]}
+                    >
+                      <View style={styles.statCell}>
+                        <Text style={[styles.statValue, { color: colors.text }]}>
+                          {stats ? stats.days_in_app : '—'}
+                        </Text>
+                        <Text style={[styles.statLabel, { color: colors.textDim }]}>
+                          {stats?.days_in_app === 1 ? 'Day' : 'Days'}
+                        </Text>
+                      </View>
+                      <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+                      <View style={styles.statCell}>
+                        <View style={styles.streakRow}>
+                          {streak > 0 ? <FlameIcon color="#FF9F0A" size={16} /> : null}
+                          <Text
+                            style={[
+                              styles.statValue,
+                              { color: streak > 0 ? '#FF9F0A' : colors.text },
+                            ]}
+                          >
+                            {stats ? streak : '—'}
+                          </Text>
+                        </View>
+                        <Text style={[styles.statLabel, { color: colors.textDim }]}>Streak</Text>
+                      </View>
+                      <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+                      <View style={styles.statCell}>
+                        <Text style={[styles.statValue, { color: colors.text }]}>
+                          {stats ? stats.total_posts : '—'}
+                        </Text>
+                        <Text style={[styles.statLabel, { color: colors.textDim }]}>
+                          {stats?.total_posts === 1 ? 'Post' : 'Posts'}
+                        </Text>
+                      </View>
+                    </View>
 
-              {!hasCardFromThem ? (
-                <View style={styles.locked}>
-                  <View style={[styles.lockedIcon, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-                    <AccessCardIcon color={colors.textDim} size={28} />
+                    {/* Toggle giving/revoking your own Access Card to this friend */}
+                    <Pressable
+                      onPress={toggle}
+                      disabled={toggling}
+                      style={({ pressed }) => [
+                        styles.cardToggle,
+                        {
+                          backgroundColor: gaveCard ? colors.accentSoft : colors.bg,
+                          borderColor: gaveCard ? colors.accent : colors.border,
+                        },
+                        pressed && { opacity: 0.8 },
+                      ]}
+                    >
+                      <AccessCardIcon
+                        color={gaveCard ? colors.accent : colors.textDim}
+                        filled={gaveCard}
+                        size={18}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.toggleTitle, { color: colors.text }]}>
+                          {gaveCard ? 'Has your Access Card' : 'Give Access Card'}
+                        </Text>
+                        <Text style={{ color: colors.textDim, fontSize: 12 }}>
+                          {gaveCard
+                            ? 'Can view your full post history · Tap to revoke'
+                            : 'Let them browse all your past posts'}
+                        </Text>
+                      </View>
+                      {toggling ? (
+                        <ActivityIndicator color={colors.accent} size="small" />
+                      ) : (
+                        <Text style={{ color: gaveCard ? colors.accent : colors.textDim, fontSize: 13, fontWeight: '600' }}>
+                          {gaveCard ? 'On' : 'Off'}
+                        </Text>
+                      )}
+                    </Pressable>
+
+                    {!loading && !error ? (
+                      <Text style={[styles.sectionLabel, { color: colors.textDim }]}>
+                        {hasCardFromThem ? 'Posts' : "Today's post"}
+                      </Text>
+                    ) : null}
                   </View>
-                  <Text style={[styles.lockedTitle, { color: colors.text }]}>History is locked</Text>
-                  <Text style={{ color: colors.textDim, fontSize: 13, textAlign: 'center', maxWidth: 260, lineHeight: 19 }}>
-                    Ask {friend.display_name} to give you their Access Card from their Friends tab to view their past posts.
-                  </Text>
-                </View>
-              ) : loading ? (
-                <View style={styles.center}>
-                  <ActivityIndicator color={colors.accent} />
-                </View>
-              ) : error ? (
-                <View style={styles.center}>
-                  <Text style={{ color: colors.danger, fontSize: 13, textAlign: 'center' }}>{error}</Text>
-                </View>
-              ) : (
-                <FlatList
-                  data={posts}
-                  keyExtractor={(p) => p.id}
-                  onViewableItemsChanged={onViewable}
-                  viewabilityConfig={{ itemVisiblePercentThreshold: 55 }}
-                  showsVerticalScrollIndicator={false}
-                  contentContainerStyle={{ paddingVertical: space(3), gap: space(4) }}
-                  ListEmptyComponent={
+                }
+                ListEmptyComponent={
+                  loading ? (
                     <View style={styles.center}>
-                      <Text style={{ color: colors.textDim, fontSize: 13 }}>
-                        {friend.display_name} hasn't posted yet.
+                      <ActivityIndicator color={colors.accent} />
+                    </View>
+                  ) : error ? (
+                    <View style={styles.center}>
+                      <Text style={{ color: colors.danger, fontSize: 13, textAlign: 'center' }}>{error}</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.emptyToday}>
+                      <Text style={{ color: colors.textDim, fontSize: 13, textAlign: 'center' }}>
+                        {hasCardFromThem
+                          ? `${friend.display_name} hasn't posted yet.`
+                          : `${friend.display_name} hasn't posted today yet.`}
                       </Text>
                     </View>
-                  }
-                  renderItem={({ item }) => (
-                    <HistoryCard
-                      post={item}
-                      commentCount={commentCounts[item.id] ?? 0}
-                      onOpenComments={() => setActiveCommentPost(item)}
-                    />
-                  )}
-                />
-              )}
+                  )
+                }
+                ListFooterComponent={
+                  !hasCardFromThem && !loading ? (
+                    <View
+                      style={[
+                        styles.lockedCard,
+                        { backgroundColor: colors.bg, borderColor: colors.border },
+                      ]}
+                    >
+                      <View style={[styles.lockedIcon, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                        <AccessCardIcon color={colors.textDim} size={22} />
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[styles.lockedTitle, { color: colors.text }]}>History is locked</Text>
+                        <Text style={{ color: colors.textDim, fontSize: 12, lineHeight: 17 }}>
+                          Ask {friend.display_name} to give you their Access Card to view their past posts.
+                        </Text>
+                      </View>
+                    </View>
+                  ) : undefined
+                }
+                renderItem={({ item }) => (
+                  <HistoryCard
+                    post={item}
+                    commentCount={commentCounts[item.id] ?? 0}
+                    liked={likedIds.has(item.id)}
+                    likeCount={likeCounts[item.id] ?? 0}
+                    onToggleLike={() => handleToggleLike(item.id)}
+                    onOpenComments={() => setActiveCommentPost(item)}
+                  />
+                )}
+              />
             </>
           ) : null}
         </View>
@@ -315,33 +457,77 @@ const styles = StyleSheet.create({
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: space(3), flex: 1 },
   name: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
   doneText: { fontSize: 15, fontWeight: '600' },
+  statsCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: space(3),
+  },
+  statCell: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  streakRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  statLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  statDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 28,
+  },
   cardToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space(3),
-    marginTop: space(3),
     padding: space(3),
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
   toggleTitle: { fontSize: 14, fontWeight: '600' },
-  locked: {
-    flex: 1,
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    paddingHorizontal: space(1),
+    marginTop: space(1),
+  },
+  emptyToday: {
+    paddingVertical: space(4),
+    paddingHorizontal: space(2),
+  },
+  lockedCard: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: space(2),
-    paddingVertical: space(8),
+    gap: space(3),
+    padding: space(3),
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: space(1),
   },
   lockedIcon: {
-    width: 58,
-    height: 58,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: space(1),
   },
-  lockedTitle: { fontSize: 17, fontWeight: '600' },
+  lockedTitle: { fontSize: 14, fontWeight: '600' },
   center: {
     flex: 1,
     minHeight: 160,

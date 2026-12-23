@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View, type ListViewToken } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, type ListViewToken } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAudio } from '../lib/audio';
 import { formatDay } from '../lib/israelTime';
-import { errorMessage, fetchCommentCounts, supabase, withPhotoUrls, type Post } from '../lib/supabase';
+import {
+  errorMessage,
+  fetchCommentCounts,
+  fetchPostLikes,
+  fetchProfileStats,
+  supabase,
+  togglePostLike,
+  withPhotoUrls,
+  type Post,
+  type ProfileStats,
+} from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
+import { LikeButton } from '../components/LikeButton';
+import { PhotoViewerModal } from '../components/PhotoViewerModal';
 import { SongRow } from '../components/SongRow';
 import { Empty } from '../components/ui';
 import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
@@ -28,7 +40,10 @@ export function HistoryScreen({
   const { play, stop } = useAudio();
   const insets = useSafeAreaInsets();
   const [posts, setPosts] = useState<Item[]>([]);
+  const [stats, setStats] = useState<ProfileStats | null>(null);
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
+  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [activeCommentPost, setActiveCommentPost] = useState<Item | null>(null);
   const [visibleIndex, setVisibleIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -37,20 +52,28 @@ export function HistoryScreen({
   const load = useCallback(async () => {
     setError(null);
     try {
-      const { data, error: qErr } = await supabase
-        .from('posts')
-        .select('*')
-        .eq('user_id', userId)
-        .order('post_date', { ascending: false })
-        .limit(366);
+      const [{ data, error: qErr }, profileStats] = await Promise.all([
+        supabase
+          .from('posts')
+          .select('*')
+          .eq('user_id', userId)
+          .order('post_date', { ascending: false })
+          .limit(366),
+        fetchProfileStats(userId),
+      ]);
       if (qErr) throw qErr;
       const raw = (data ?? []) as Post[];
-      const [hydrated, counts] = await Promise.all([
+      const ids = raw.map((p) => p.id);
+      const [hydrated, counts, likes] = await Promise.all([
         withPhotoUrls(raw),
-        fetchCommentCounts(raw.map((p) => p.id)),
+        fetchCommentCounts(ids),
+        fetchPostLikes(ids, userId),
       ]);
       setPosts(hydrated);
+      setStats(profileStats);
       setCommentCounts(counts);
+      setLikeCounts(likes.counts);
+      setLikedIds(likes.likedIds);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -78,12 +101,47 @@ export function HistoryScreen({
     setCommentCounts((prev) => ({ ...prev, [postId]: count }));
   }, []);
 
+  const handleToggleLike = useCallback(
+    async (postId: string) => {
+      const wasLiked = likedIds.has(postId);
+      setLikedIds((prev) => {
+        const next = new Set(prev);
+        if (wasLiked) next.delete(postId);
+        else next.add(postId);
+        return next;
+      });
+      setLikeCounts((prev) => ({
+        ...prev,
+        [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? -1 : 1)),
+      }));
+      try {
+        await togglePostLike(postId, userId, wasLiked);
+      } catch {
+        // Revert optimistic update if the request fails
+        setLikedIds((prev) => {
+          const next = new Set(prev);
+          if (wasLiked) next.add(postId);
+          else next.delete(postId);
+          return next;
+        });
+        setLikeCounts((prev) => ({
+          ...prev,
+          [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? 1 : -1)),
+        }));
+      }
+    },
+    [likedIds, userId],
+  );
+
+  const streak = stats?.current_streak ?? 0;
+
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space(3), backgroundColor: colors.bg }]}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>History</Text>
         <Text style={[styles.subtitle, { color: colors.textDim }]}>
           {posts.length} {posts.length === 1 ? 'day' : 'days'} shared
+          {streak > 0 ? ` · ${streak} day streak` : ''}
         </Text>
       </View>
       <FlatList
@@ -110,6 +168,9 @@ export function HistoryScreen({
           <HistoryCard
             post={item}
             commentCount={commentCounts[item.id] ?? 0}
+            liked={likedIds.has(item.id)}
+            likeCount={likeCounts[item.id] ?? 0}
+            onToggleLike={() => handleToggleLike(item.id)}
             onOpenComments={() => setActiveCommentPost(item)}
           />
         )}
@@ -131,22 +192,42 @@ export function HistoryScreen({
 export function HistoryCard({
   post,
   commentCount = 0,
+  liked = false,
+  likeCount = 0,
+  onToggleLike,
   onOpenComments,
 }: {
   post: Item;
   commentCount?: number;
+  liked?: boolean;
+  likeCount?: number;
+  onToggleLike?: () => void;
   onOpenComments?: () => void;
 }) {
   const { colors } = useTheme();
+  const [viewerOpen, setViewerOpen] = useState(false);
+
   return (
     <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <View style={styles.cardHeader}>
         <Text style={[styles.date, { color: colors.textDim }]}>{formatDay(post.post_date)}</Text>
-        {onOpenComments ? (
-          <CommentButton count={commentCount} onPress={onOpenComments} compact />
-        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
+          {onToggleLike ? (
+            <LikeButton liked={liked} count={likeCount} onPress={onToggleLike} />
+          ) : null}
+          {onOpenComments ? (
+            <CommentButton count={commentCount} onPress={onOpenComments} compact />
+          ) : null}
+        </View>
       </View>
-      <View style={[styles.photo, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+      <Pressable
+        onPress={() => {
+          if (post.photoUrl) setViewerOpen(true);
+        }}
+        style={[styles.photo, { backgroundColor: colors.bg, borderColor: colors.border }]}
+        accessibilityRole="button"
+        accessibilityLabel="Open photo"
+      >
         {post.photoUrl ? (
           <Image
             source={{ uri: post.photoUrl, cacheKey: post.photo_path }}
@@ -156,7 +237,7 @@ export function HistoryCard({
             transition={120}
           />
         ) : null}
-      </View>
+      </Pressable>
       <SongRow
         playKey={`history-${post.id}`}
         trackName={post.track_name}
@@ -164,6 +245,14 @@ export function HistoryCard({
         artworkUrl={post.artwork_url}
         previewUrl={post.preview_url}
         trackViewUrl={post.track_view_url}
+      />
+
+      <PhotoViewerModal
+        visible={viewerOpen}
+        photoUrl={post.photoUrl}
+        cacheKey={post.photo_path}
+        label={formatDay(post.post_date)}
+        onClose={() => setViewerOpen(false)}
       />
     </View>
   );

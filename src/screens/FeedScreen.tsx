@@ -15,10 +15,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
 import { israelDate } from '../lib/israelTime';
-import { errorMessage, fetchCommentCounts, supabase, withPhotoUrls, type PostWithAuthor } from '../lib/supabase';
+import {
+  errorMessage,
+  fetchCommentCounts,
+  fetchPostLikes,
+  supabase,
+  togglePostLike,
+  withPhotoUrls,
+  type PostWithAuthor,
+  type Profile,
+} from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { BlurTargetContextProvider, GlassView } from '../components/GlassView';
 import { CommentsSheet } from '../components/CommentsSheet';
+import { FriendHistorySheet } from '../components/FriendHistorySheet';
+import { LikeButton } from '../components/LikeButton';
+import { PhotoViewerModal } from '../components/PhotoViewerModal';
 import { SongRow } from '../components/SongRow';
 import { Avatar, Button, Empty } from '../components/ui';
 import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
@@ -34,7 +46,12 @@ function FeedSlide({
   isMine,
   isCurrent,
   commentCount,
+  liked,
+  likeCount,
+  onToggleLike,
   onOpenComments,
+  onOpenPhoto,
+  onOpenProfile,
   onGoPost,
 }: {
   item: PostWithAuthor;
@@ -47,7 +64,12 @@ function FeedSlide({
   isMine: boolean;
   isCurrent: boolean;
   commentCount: number;
+  liked: boolean;
+  likeCount: number;
+  onToggleLike: () => void;
   onOpenComments: () => void;
+  onOpenPhoto: () => void;
+  onOpenProfile?: () => void;
   onGoPost: () => void;
 }) {
   const { colors } = useTheme();
@@ -68,15 +90,22 @@ function FeedSlide({
         ) : null}
 
         {item.photoUrl ? (
-          <Image
-            source={{ uri: item.photoUrl, cacheKey: item.photo_path }}
-            cachePolicy="memory-disk"
-            priority={isCurrent ? 'high' : 'normal'}
+          <Pressable
             style={StyleSheet.absoluteFill}
-            contentFit="contain"
-            transition={120}
-            onLoad={() => setImgLoaded(true)}
-          />
+            onPress={onOpenPhoto}
+            accessibilityRole="button"
+            accessibilityLabel="Open photo"
+          >
+            <Image
+              source={{ uri: item.photoUrl, cacheKey: item.photo_path }}
+              cachePolicy="memory-disk"
+              priority={isCurrent ? 'high' : 'normal'}
+              style={StyleSheet.absoluteFill}
+              contentFit="contain"
+              transition={120}
+              onLoad={() => setImgLoaded(true)}
+            />
+          </Pressable>
         ) : null}
 
         <View pointerEvents="none" style={styles.topScrim}>
@@ -105,8 +134,14 @@ function FeedSlide({
 
       <BlurTargetContextProvider targetRef={slideTargetRef}>
         <View style={[styles.top, { top: topInset + (hasProgressBars ? 20 : 12) }]}>
-          <GlassView borderRadius={radius.pill} overMedia intensity={28} style={{ maxWidth: '62%' }}>
-            <View style={styles.authorCapsule}>
+          <GlassView borderRadius={radius.pill} overMedia intensity={28} style={{ maxWidth: '58%' }}>
+            <Pressable
+              disabled={!onOpenProfile}
+              onPress={onOpenProfile}
+              style={({ pressed }) => [styles.authorCapsule, pressed && onOpenProfile && { opacity: 0.78 }]}
+              accessibilityRole={onOpenProfile ? 'button' : undefined}
+              accessibilityLabel={onOpenProfile ? `View ${item.author?.display_name ?? 'friend'} profile` : undefined}
+            >
               <Avatar url={item.author?.avatar_url} name={item.author?.display_name ?? '?'} size={30} />
               <Text style={styles.authorName} numberOfLines={1}>
                 {item.author?.display_name ?? 'Friend'}
@@ -116,7 +151,7 @@ function FeedSlide({
                   <Text style={[styles.youText, { color: onAccent }]}>You</Text>
                 </View>
               ) : null}
-            </View>
+            </Pressable>
           </GlassView>
 
           <View style={styles.topRight}>
@@ -133,6 +168,15 @@ function FeedSlide({
                 <Text style={[styles.postText, { color: onAccent }]}>+ Post</Text>
               </Pressable>
             ) : null}
+
+            <GlassView borderRadius={radius.pill} overMedia intensity={28}>
+              <LikeButton
+                liked={liked}
+                count={likeCount}
+                onPress={onToggleLike}
+                overMedia
+              />
+            </GlassView>
 
             <GlassView borderRadius={radius.pill} overMedia intensity={28}>
               <Pressable
@@ -195,7 +239,13 @@ export function FeedScreen({
   const [pageSize, setPageSize] = useState({ width: windowWidth, height: windowHeight });
   const [posts, setPosts] = useState<PostWithAuthor[]>([]);
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
+  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
+  const [givenCardIds, setGivenCardIds] = useState<Set<string>>(new Set());
+  const [receivedCardIds, setReceivedCardIds] = useState<Set<string>>(new Set());
   const [activeCommentPost, setActiveCommentPost] = useState<PostWithAuthor | null>(null);
+  const [viewerPost, setViewerPost] = useState<PostWithAuthor | null>(null);
+  const [activeFriend, setActiveFriend] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [visibleIndex, setVisibleIndex] = useState(0);
@@ -205,19 +255,35 @@ export function FeedScreen({
     setError(null);
     try {
       const today = israelDate();
-      const { data, error: qErr } = await supabase
-        .from('posts')
-        .select('*, author:profiles(display_name, avatar_url)')
-        .eq('post_date', today)
-        .order('created_at', { ascending: false });
-      if (qErr) throw qErr;
-      const raw = (data ?? []) as PostWithAuthor[];
-      const [hydrated, counts] = await Promise.all([
+      const [pRes, cRes] = await Promise.all([
+        supabase
+          .from('posts')
+          .select('*, author:profiles(display_name, avatar_url)')
+          .eq('post_date', today)
+          .order('created_at', { ascending: false }),
+        supabase.from('access_cards').select('owner_id, viewer_id'),
+      ]);
+      if (pRes.error) throw pRes.error;
+      const raw = (pRes.data ?? []) as PostWithAuthor[];
+      const ids = raw.map((p) => p.id);
+      const [hydrated, counts, likes] = await Promise.all([
         withPhotoUrls(raw),
-        fetchCommentCounts(raw.map((p) => p.id)),
+        fetchCommentCounts(ids),
+        fetchPostLikes(ids, userId),
       ]);
       setPosts(hydrated);
       setCommentCounts(counts);
+      setLikeCounts(likes.counts);
+      setLikedIds(likes.likedIds);
+
+      const given = new Set<string>();
+      const received = new Set<string>();
+      for (const row of (cRes.data ?? []) as { owner_id: string; viewer_id: string }[]) {
+        if (row.owner_id === userId) given.add(row.viewer_id);
+        if (row.viewer_id === userId) received.add(row.owner_id);
+      }
+      setGivenCardIds(given);
+      setReceivedCardIds(received);
 
       const urls = hydrated.map((p) => p.photoUrl).filter((u): u is string => !!u);
       if (urls.length > 0) {
@@ -228,7 +294,7 @@ export function FeedScreen({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (active) load();
@@ -236,9 +302,9 @@ export function FeedScreen({
 
   useEffect(() => {
     const p = posts[visibleIndex];
-    if (active && p) play(p.id, p.preview_url);
-    else stop();
-  }, [active, visibleIndex, posts, play, stop]);
+    if (active && p && !activeFriend) play(p.id, p.preview_url);
+    else if (!active) stop();
+  }, [active, visibleIndex, posts, activeFriend, play, stop]);
 
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems.find((v) => v.isViewable);
@@ -248,6 +314,60 @@ export function FeedScreen({
   const handleCountChange = useCallback((postId: string, count: number) => {
     setCommentCounts((prev) => ({ ...prev, [postId]: count }));
   }, []);
+
+  const handleToggleLike = useCallback(
+    async (postId: string) => {
+      const wasLiked = likedIds.has(postId);
+      setLikedIds((prev) => {
+        const next = new Set(prev);
+        if (wasLiked) next.delete(postId);
+        else next.add(postId);
+        return next;
+      });
+      setLikeCounts((prev) => ({
+        ...prev,
+        [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? -1 : 1)),
+      }));
+      try {
+        await togglePostLike(postId, userId, wasLiked);
+      } catch {
+        setLikedIds((prev) => {
+          const next = new Set(prev);
+          if (wasLiked) next.add(postId);
+          else next.delete(postId);
+          return next;
+        });
+        setLikeCounts((prev) => ({
+          ...prev,
+          [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? 1 : -1)),
+        }));
+      }
+    },
+    [likedIds, userId],
+  );
+
+  async function toggleAccessCard(friend: Profile) {
+    const hasGiven = givenCardIds.has(friend.id);
+    if (hasGiven) {
+      const { error: err } = await supabase
+        .from('access_cards')
+        .delete()
+        .eq('owner_id', userId)
+        .eq('viewer_id', friend.id);
+      if (err) return;
+      setGivenCardIds((prev) => {
+        const next = new Set(prev);
+        next.delete(friend.id);
+        return next;
+      });
+    } else {
+      const { error: err } = await supabase
+        .from('access_cards')
+        .insert({ owner_id: userId, viewer_id: friend.id });
+      if (err) return;
+      setGivenCardIds((prev) => new Set([...prev, friend.id]));
+    }
+  }
 
   if (loading) {
     return (
@@ -329,7 +449,24 @@ export function FeedScreen({
             isMine={item.user_id === userId}
             isCurrent={Math.abs(index - visibleIndex) <= 1}
             commentCount={commentCounts[item.id] ?? 0}
+            liked={likedIds.has(item.id)}
+            likeCount={likeCounts[item.id] ?? 0}
+            onToggleLike={() => handleToggleLike(item.id)}
             onOpenComments={() => setActiveCommentPost(item)}
+            onOpenPhoto={() => {
+              if (item.photoUrl) setViewerPost(item);
+            }}
+            onOpenProfile={
+              item.user_id !== userId && item.author
+                ? () =>
+                    setActiveFriend({
+                      id: item.user_id,
+                      display_name: item.author!.display_name,
+                      avatar_url: item.author!.avatar_url,
+                      friend_code: '',
+                    })
+                : undefined
+            }
             onGoPost={onGoPost}
           />
         )}
@@ -351,6 +488,24 @@ export function FeedScreen({
           ))}
         </View>
       ) : null}
+
+      <PhotoViewerModal
+        visible={!!viewerPost}
+        photoUrl={viewerPost?.photoUrl}
+        cacheKey={viewerPost?.photo_path}
+        label={viewerPost?.author?.display_name ?? 'Photo'}
+        onClose={() => setViewerPost(null)}
+      />
+
+      <FriendHistorySheet
+        visible={!!activeFriend}
+        friend={activeFriend}
+        currentUserId={userId}
+        gaveCard={activeFriend ? givenCardIds.has(activeFriend.id) : false}
+        hasCardFromThem={activeFriend ? receivedCardIds.has(activeFriend.id) : false}
+        onToggleCard={toggleAccessCard}
+        onClose={() => setActiveFriend(null)}
+      />
 
       <CommentsSheet
         visible={!!activeCommentPost}

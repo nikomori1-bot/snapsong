@@ -101,6 +101,79 @@ export async function addFriendById(targetId: string): Promise<Profile> {
   return data as Profile;
 }
 
+export async function fetchPostLikes(
+  postIds: string[],
+  currentUserId: string,
+): Promise<{ counts: Record<string, number>; likedIds: Set<string> }> {
+  const counts: Record<string, number> = {};
+  const likedIds = new Set<string>();
+  if (postIds.length === 0) return { counts, likedIds };
+  const { data } = await supabase
+    .from('post_likes')
+    .select('post_id, user_id')
+    .in('post_id', postIds);
+  for (const row of (data ?? []) as { post_id: string; user_id: string }[]) {
+    counts[row.post_id] = (counts[row.post_id] ?? 0) + 1;
+    if (row.user_id === currentUserId) likedIds.add(row.post_id);
+  }
+  return { counts, likedIds };
+}
+
+export async function togglePostLike(postId: string, userId: string, liked: boolean): Promise<void> {
+  if (liked) {
+    const { error } = await supabase.from('post_likes').delete().eq('post_id', postId).eq('user_id', userId);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.from('post_likes').insert({ post_id: postId, user_id: userId });
+    if (error) throw error;
+  }
+}
+
+export async function fetchCommentLikes(
+  commentIds: string[],
+  currentUserId: string,
+): Promise<{ counts: Record<string, number>; likedIds: Set<string> }> {
+  const counts: Record<string, number> = {};
+  const likedIds = new Set<string>();
+  if (commentIds.length === 0) return { counts, likedIds };
+  const { data } = await supabase
+    .from('comment_likes')
+    .select('comment_id, user_id')
+    .in('comment_id', commentIds);
+  for (const row of (data ?? []) as { comment_id: string; user_id: string }[]) {
+    counts[row.comment_id] = (counts[row.comment_id] ?? 0) + 1;
+    if (row.user_id === currentUserId) likedIds.add(row.comment_id);
+  }
+  return { counts, likedIds };
+}
+
+export async function toggleCommentLike(commentId: string, userId: string, liked: boolean): Promise<void> {
+  if (liked) {
+    const { error } = await supabase.from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', userId);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.from('comment_likes').insert({ comment_id: commentId, user_id: userId });
+    if (error) throw error;
+  }
+}
+
+export type ProfileStats = {
+  days_in_app: number;
+  current_streak: number;
+  total_posts: number;
+};
+
+export async function fetchProfileStats(targetUserId: string): Promise<ProfileStats | null> {
+  const { data, error } = await supabase.rpc('get_profile_stats', { target_user: targetUserId });
+  if (error || !data) return null;
+  const row = data as Partial<ProfileStats>;
+  return {
+    days_in_app: typeof row.days_in_app === 'number' ? row.days_in_app : 1,
+    current_streak: typeof row.current_streak === 'number' ? row.current_streak : 0,
+    total_posts: typeof row.total_posts === 'number' ? row.total_posts : 0,
+  };
+}
+
 export function errorMessage(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
   return 'Something went wrong';
