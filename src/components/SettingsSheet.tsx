@@ -396,6 +396,7 @@ export function SettingsSheet({
 
             <Text style={[styles.versionText, { color: colors.textDim }]}>
               Snapsong {Application.nativeApplicationVersion ?? '0.1.0'} ({Application.nativeBuildVersion ?? 'dev'})
+              {'\n'}Song previews by iTunes Search API
             </Text>
           </ScrollView>
         </View>

@@ -379,10 +379,6 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
 
           {searching ? (
             <ActivityIndicator color={colors.accent} style={{ marginTop: space(4) }} />
-          ) : results.length === 0 && query.trim().length < 2 ? (
-            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(3), paddingHorizontal: space(1) }}>
-              Powered by iTunes free 30-second song previews.
-            </Text>
           ) : results.length === 0 && query.trim().length >= 2 ? (
             <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(3), paddingHorizontal: space(1) }}>
               No matching songs found.
