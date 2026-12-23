@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, type ListViewToken } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View, type ListViewToken } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAudio } from '../lib/audio';
@@ -117,7 +117,7 @@ export function HistoryScreen({
       }));
       try {
         await togglePostLike(postId, userId, wasLiked);
-      } catch {
+      } catch (e) {
         // Revert optimistic update if the request fails
         setLikedIds((prev) => {
           const next = new Set(prev);
@@ -129,6 +129,7 @@ export function HistoryScreen({
           ...prev,
           [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? 1 : -1)),
         }));
+        Alert.alert("Couldn't update like", errorMessage(e));
       }
     },
     [likedIds, userId],

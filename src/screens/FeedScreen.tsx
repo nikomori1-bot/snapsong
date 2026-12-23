@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -329,7 +330,7 @@ export function FeedScreen({
       }));
       try {
         await togglePostLike(postId, userId, wasLiked);
-      } catch {
+      } catch (e) {
         setLikedIds((prev) => {
           const next = new Set(prev);
           if (wasLiked) next.add(postId);
@@ -340,6 +341,7 @@ export function FeedScreen({
           ...prev,
           [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? 1 : -1)),
         }));
+        Alert.alert("Couldn't update like", errorMessage(e));
       }
     },
     [likedIds, userId],
@@ -353,7 +355,10 @@ export function FeedScreen({
         .delete()
         .eq('owner_id', userId)
         .eq('viewer_id', friend.id);
-      if (err) return;
+      if (err) {
+        Alert.alert("Couldn't update Access Card", errorMessage(err));
+        return;
+      }
       setGivenCardIds((prev) => {
         const next = new Set(prev);
         next.delete(friend.id);
@@ -363,7 +368,10 @@ export function FeedScreen({
       const { error: err } = await supabase
         .from('access_cards')
         .insert({ owner_id: userId, viewer_id: friend.id });
-      if (err) return;
+      if (err) {
+        Alert.alert("Couldn't update Access Card", errorMessage(err));
+        return;
+      }
       setGivenCardIds((prev) => new Set([...prev, friend.id]));
     }
   }

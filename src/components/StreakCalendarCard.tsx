@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { israelDate } from '../lib/israelTime';
 import { useTheme } from '../lib/theme';
@@ -8,31 +9,61 @@ type DayCell = {
   dayNum: number;
   posted: boolean;
   isToday: boolean;
+  isFuture: boolean;
 };
 
-function buildLast21Days(postedDates: Set<string>): { monthLabel: string; days: DayCell[] } {
+/** Splits 1..daysInMonth into balanced rows with no half-full trailing row. */
+function splitIntoBalancedRows(days: DayCell[]): DayCell[][] {
+  const n = days.length;
+  // Choose row counts that pack evenly across 3 or 4 rows.
+  let rowCounts: number[];
+  if (n === 28) {
+    rowCounts = [7, 7, 7, 7];
+  } else if (n === 29) {
+    rowCounts = [8, 7, 7, 7];
+  } else if (n === 30) {
+    rowCounts = [10, 10, 10];
+  } else {
+    // 31 days
+    rowCounts = [8, 8, 8, 7];
+  }
+
+  const rows: DayCell[][] = [];
+  let cursor = 0;
+  for (const count of rowCounts) {
+    rows.push(days.slice(cursor, cursor + count));
+    cursor += count;
+  }
+  return rows;
+}
+
+function buildCurrentMonth(postedDates: Set<string>): {
+  monthLabel: string;
+  daysInMonth: number;
+  rows: DayCell[][];
+} {
   const todayIso = israelDate();
-  const [y, m, d] = todayIso.split('-').map(Number);
-  const todayUtc = new Date(Date.UTC(y, m - 1, d));
-  const monthLabel = todayUtc.toLocaleDateString('en-US', {
+  const [y, m] = todayIso.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const firstUtc = new Date(Date.UTC(y, m - 1, 1));
+  const monthLabel = firstUtc.toLocaleDateString('en-US', {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
   });
 
   const days: DayCell[] = [];
-  for (let i = 20; i >= 0; i--) {
-    const dt = new Date(todayUtc);
-    dt.setUTCDate(todayUtc.getUTCDate() - i);
-    const iso = dt.toISOString().slice(0, 10);
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     days.push({
       iso,
-      dayNum: dt.getUTCDate(),
+      dayNum: d,
       posted: postedDates.has(iso),
       isToday: iso === todayIso,
+      isFuture: iso > todayIso,
     });
   }
-  return { monthLabel, days };
+  return { monthLabel, daysInMonth, rows: splitIntoBalancedRows(days) };
 }
 
 export function StreakCalendarCard({
@@ -46,71 +77,105 @@ export function StreakCalendarCard({
   daysInApp: number;
   totalPosts: number;
 }) {
-  const { colors } = useTheme();
-  const { monthLabel, days } = buildLast21Days(postedDates);
+  const { colors, isDark } = useTheme();
+  const [gridWidth, setGridWidth] = useState(0);
+  const { monthLabel, rows } = buildCurrentMonth(postedDates);
+
+  const maxCols = Math.max(...rows.map((r) => r.length));
+  const gap = 6;
+  // Auto-size circles so the widest row fills the card edge-to-edge cleanly.
+  const dotSize =
+    gridWidth > 0 ? Math.max(24, Math.min(40, Math.floor((gridWidth - gap * (maxCols - 1)) / maxCols))) : 32;
+  const fontSize = dotSize <= 28 ? 10 : 12;
+
+  const emptyDotBg = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,15,16,0.07)';
+  const emptyDotText = isDark ? 'rgba(255,255,255,0.45)' : 'rgba(15,15,16,0.45)';
+  const futureDotBg = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,15,16,0.035)';
+  const futureDotText = isDark ? 'rgba(255,255,255,0.24)' : 'rgba(15,15,16,0.24)';
+  const todayBg = isDark ? '#FFFFFF' : '#0F0F10';
+  const todayText = isDark ? '#0F0F10' : '#FFFFFF';
+  const dividerColor = isDark ? 'rgba(255,255,255,0.12)' : colors.border;
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.surfaceInk }]}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surfaceInk,
+          borderColor: colors.border,
+          borderWidth: isDark ? 0 : StyleSheet.hairlineWidth,
+        },
+      ]}
+    >
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.surfaceInkText }]}>Daily{'\n'}streak</Text>
-        <View style={styles.monthPill}>
+        <View style={[styles.monthPill, { backgroundColor: isDark ? 'rgba(255,255,255,0.10)' : colors.surfaceHigh }]}>
           <Text style={[styles.monthText, { color: colors.surfaceInkText }]}>{monthLabel}</Text>
         </View>
       </View>
 
-      <View style={styles.grid}>
-        {days.map((cell) => {
-          const isFilled = cell.posted;
-          const isTodayUnposted = cell.isToday && !cell.posted;
-          return (
-            <View key={cell.iso} style={styles.cellWrap}>
-              <View
-                style={[
-                  styles.dot,
-                  {
-                    backgroundColor: isFilled
-                      ? colors.accent
-                      : isTodayUnposted
-                        ? '#FFFFFF'
-                        : 'rgba(255,255,255,0.10)',
-                  },
-                ]}
-              >
-                <Text
+      <View
+        style={styles.gridWrap}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && w !== gridWidth) setGridWidth(w);
+        }}
+      >
+        {rows.map((row, rIdx) => (
+          <View key={rIdx} style={[styles.row, { justifyContent: 'space-between' }]}>
+            {row.map((cell) => {
+              const isFilled = cell.posted;
+              const isTodayUnposted = cell.isToday && !cell.posted;
+              const bg = isFilled
+                ? colors.accent
+                : isTodayUnposted
+                  ? todayBg
+                  : cell.isFuture
+                    ? futureDotBg
+                    : emptyDotBg;
+              const fg = isFilled
+                ? colors.accentText
+                : isTodayUnposted
+                  ? todayText
+                  : cell.isFuture
+                    ? futureDotText
+                    : emptyDotText;
+              return (
+                <View
+                  key={cell.iso}
                   style={[
-                    styles.dayNum,
+                    styles.dot,
                     {
-                      color: isFilled
-                        ? colors.accentText
-                        : isTodayUnposted
-                          ? '#0F0F10'
-                          : 'rgba(255,255,255,0.42)',
+                      width: dotSize,
+                      height: dotSize,
+                      borderRadius: dotSize / 2,
+                      backgroundColor: bg,
                     },
                   ]}
                 >
-                  {cell.dayNum}
-                </Text>
-              </View>
-            </View>
-          );
-        })}
+                  <Text style={[styles.dayNum, { fontSize, color: fg }]}>{cell.dayNum}</Text>
+                </View>
+              );
+            })}
+          </View>
+        ))}
       </View>
 
-      <View style={styles.statsRow}>
+      <View style={[styles.statsRow, { borderTopColor: dividerColor }]}>
         <View style={styles.stat}>
           <Text style={[styles.statVal, { color: streak > 0 ? colors.accent : colors.surfaceInkText }]}>
             {streak}
           </Text>
           <Text style={[styles.statLbl, { color: colors.surfaceInkDim }]}>Streak</Text>
         </View>
-        <View style={styles.divider} />
+        <View style={[styles.divider, { backgroundColor: dividerColor }]} />
         <View style={styles.stat}>
           <Text style={[styles.statVal, { color: colors.surfaceInkText }]}>{daysInApp}</Text>
           <Text style={[styles.statLbl, { color: colors.surfaceInkDim }]}>
             {daysInApp === 1 ? 'Day' : 'Days'}
           </Text>
         </View>
-        <View style={styles.divider} />
+        <View style={[styles.divider, { backgroundColor: dividerColor }]} />
         <View style={styles.stat}>
           <Text style={[styles.statVal, { color: colors.surfaceInkText }]}>{totalPosts}</Text>
           <Text style={[styles.statLbl, { color: colors.surfaceInkDim }]}>
@@ -141,7 +206,6 @@ const styles = StyleSheet.create({
     lineHeight: 25,
   },
   monthPill: {
-    backgroundColor: 'rgba(255,255,255,0.10)',
     paddingHorizontal: 13,
     paddingVertical: 7,
     borderRadius: radius.pill,
@@ -151,31 +215,24 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     opacity: 0.85,
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    rowGap: 10,
+  gridWrap: {
+    gap: 8,
   },
-  cellWrap: {
-    width: `${100 / 7}%`,
+  row: {
+    flexDirection: 'row',
     alignItems: 'center',
   },
   dot: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dayNum: {
-    fontSize: 12,
     fontWeight: '700',
   },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255,255,255,0.12)',
     paddingTop: space(3),
   },
   stat: {
@@ -197,6 +254,5 @@ const styles = StyleSheet.create({
   divider: {
     width: StyleSheet.hairlineWidth,
     height: 24,
-    backgroundColor: 'rgba(255,255,255,0.14)',
   },
 });

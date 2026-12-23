@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -192,7 +193,7 @@ export function FriendHistorySheet({
       }));
       try {
         await togglePostLike(postId, currentUserId, wasLiked);
-      } catch {
+      } catch (e) {
         setLikedIds((prev) => {
           const next = new Set(prev);
           if (wasLiked) next.add(postId);
@@ -203,6 +204,7 @@ export function FriendHistorySheet({
           ...prev,
           [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? 1 : -1)),
         }));
+        Alert.alert("Couldn't update like", errorMessage(e));
       }
     },
     [likedIds, currentUserId],
@@ -275,7 +277,11 @@ export function FriendHistorySheet({
                     <View
                       style={[
                         styles.statsCard,
-                        { backgroundColor: colors.surfaceInk },
+                        {
+                          backgroundColor: colors.surfaceInk,
+                          borderColor: colors.border,
+                          borderWidth: StyleSheet.hairlineWidth,
+                        },
                       ]}
                     >
                       <View style={styles.statCell}>
@@ -286,7 +292,7 @@ export function FriendHistorySheet({
                           {stats?.days_in_app === 1 ? 'Day' : 'Days'}
                         </Text>
                       </View>
-                      <View style={[styles.statDivider, { backgroundColor: 'rgba(255,255,255,0.14)' }]} />
+                      <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
                       <View style={styles.statCell}>
                         <View style={styles.streakRow}>
                           {streak > 0 ? <FlameIcon color={colors.accent} size={16} /> : null}
@@ -301,7 +307,7 @@ export function FriendHistorySheet({
                         </View>
                         <Text style={[styles.statLabel, { color: colors.surfaceInkDim }]}>Streak</Text>
                       </View>
-                      <View style={[styles.statDivider, { backgroundColor: 'rgba(255,255,255,0.14)' }]} />
+                      <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
                       <View style={styles.statCell}>
                         <Text style={[styles.statValue, { color: colors.surfaceInkText }]}>
                           {stats ? stats.total_posts : '—'}

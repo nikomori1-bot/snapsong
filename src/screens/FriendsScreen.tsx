@@ -117,7 +117,9 @@ export function FriendsScreen({
         setMessage({ text: `Gave ${friend.display_name} your Access Card.`, ok: true });
       }
     } catch (e) {
-      setMessage({ text: errorMessage(e), ok: false });
+      const msg = errorMessage(e);
+      setMessage({ text: msg, ok: false });
+      Alert.alert("Couldn't update Access Card", msg);
     }
   }
 
@@ -191,7 +193,7 @@ export function FriendsScreen({
               <SettingsGearButton onPress={onOpenSettings} />
             </View>
 
-            <View style={[styles.card, { backgroundColor: colors.surfaceInk }]}>
+            <View style={[styles.card, { backgroundColor: colors.surfaceInk, borderColor: colors.border }]}>
               <View style={styles.meHeader}>
                 <Avatar url={me.avatar_url} name={me.display_name} size={44} />
                 <View style={{ flex: 1 }}>
@@ -215,7 +217,7 @@ export function FriendsScreen({
               <View
                 style={[
                   styles.codePill,
-                  { backgroundColor: 'rgba(255,255,255,0.10)', borderColor: 'rgba(255,255,255,0.16)' },
+                  { backgroundColor: colors.accentSoft, borderColor: colors.borderStrong },
                 ]}
               >
                 <Text selectable style={[styles.code, { color: colors.accent }]}>
