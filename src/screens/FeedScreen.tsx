@@ -258,7 +258,7 @@ export function FeedScreen({
       const [pRes, cRes] = await Promise.all([
         supabase
           .from('posts')
-          .select('*, author:profiles(display_name, avatar_url)')
+          .select('*, author:profiles!posts_user_id_fkey(display_name, avatar_url)')
           .eq('post_date', today)
           .order('created_at', { ascending: false }),
         supabase.from('access_cards').select('owner_id, viewer_id'),

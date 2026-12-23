@@ -127,7 +127,7 @@ export function CommentsSheet({
       const [cRes, fRes] = await Promise.all([
         supabase
           .from('comments')
-          .select('id, post_id, user_id, body, created_at, author:profiles(display_name, avatar_url)')
+          .select('id, post_id, user_id, body, created_at, author:profiles!comments_user_id_fkey(display_name, avatar_url)')
           .eq('post_id', postId)
           .order('created_at', { ascending: true }),
         supabase.from('friendships').select('friend_id').eq('user_id', currentUserId),
@@ -162,8 +162,8 @@ export function CommentsSheet({
     }));
     try {
       await toggleCommentLike(commentId, currentUserId, wasLiked);
-    } catch {
-      // Revert on failure
+    } catch (e) {
+      // Revert on failure and surface the error
       setLikedIds((prev) => {
         const next = new Set(prev);
         if (wasLiked) next.add(commentId);
@@ -174,6 +174,7 @@ export function CommentsSheet({
         ...prev,
         [commentId]: Math.max(0, (prev[commentId] ?? 0) + (wasLiked ? 1 : -1)),
       }));
+      setError(errorMessage(e));
     }
   }
 
