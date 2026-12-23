@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, RefreshControl, StyleSheet, Text, View, type ListViewToken } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAudio } from '../lib/audio';
 import { formatDay } from '../lib/israelTime';
 import { errorMessage, fetchCommentCounts, supabase, withPhotoUrls, type Post } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
@@ -24,10 +25,12 @@ export function HistoryScreen({
   onFriendAdded?: () => void;
 }) {
   const { colors } = useTheme();
+  const { play, stop } = useAudio();
   const insets = useSafeAreaInsets();
   const [posts, setPosts] = useState<Item[]>([]);
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
   const [activeCommentPost, setActiveCommentPost] = useState<Item | null>(null);
+  const [visibleIndex, setVisibleIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,6 +62,18 @@ export function HistoryScreen({
     if (active) load();
   }, [active, load, refreshKey]);
 
+  // Auto-play the song preview for whichever history post is currently in view.
+  useEffect(() => {
+    const p = posts[visibleIndex];
+    if (active && p) play(`history-${p.id}`, p.preview_url);
+    else if (!active) stop();
+  }, [active, visibleIndex, posts, play, stop]);
+
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    const first = viewableItems.find((v) => v.isViewable);
+    if (first?.index != null) setVisibleIndex(first.index);
+  }).current;
+
   const handleCountChange = useCallback((postId: string, count: number) => {
     setCommentCounts((prev) => ({ ...prev, [postId]: count }));
   }, []);
@@ -74,6 +89,8 @@ export function HistoryScreen({
       <FlatList
         data={posts}
         keyExtractor={(p) => p.id}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={{ itemVisiblePercentThreshold: 55 }}
         contentContainerStyle={{
           padding: space(4),
           paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,

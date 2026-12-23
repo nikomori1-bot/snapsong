@@ -17,6 +17,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage, supabase, type Profile } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
+import { AccessCardIcon, FriendHistorySheet } from '../components/FriendHistorySheet';
 import { SettingsGearButton } from '../components/SettingsSheet';
 import { Avatar, Button } from '../components/ui';
 import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
@@ -53,6 +54,9 @@ export function FriendsScreen({
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [friends, setFriends] = useState<Profile[]>([]);
+  const [givenCardIds, setGivenCardIds] = useState<Set<string>>(new Set());
+  const [receivedCardIds, setReceivedCardIds] = useState<Set<string>>(new Set());
+  const [selectedFriend, setSelectedFriend] = useState<Profile | null>(null);
   const [code, setCode] = useState('');
   const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,13 +66,60 @@ export function FriendsScreen({
   const scannedOnce = useRef(false);
 
   const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('friendships')
-      .select('friend:profiles!friendships_friend_id_fkey(id, display_name, avatar_url, friend_code)')
-      .eq('user_id', me.id)
-      .order('created_at', { ascending: false });
-    setFriends(((data ?? []) as unknown as { friend: Profile | null }[]).map((r) => r.friend).filter((f): f is Profile => !!f));
+    const [fRes, cRes] = await Promise.all([
+      supabase
+        .from('friendships')
+        .select('friend:profiles!friendships_friend_id_fkey(id, display_name, avatar_url, friend_code)')
+        .eq('user_id', me.id)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('access_cards')
+        .select('owner_id, viewer_id'),
+    ]);
+    setFriends(
+      ((fRes.data ?? []) as unknown as { friend: Profile | null }[])
+        .map((r) => r.friend)
+        .filter((f): f is Profile => !!f),
+    );
+    const given = new Set<string>();
+    const received = new Set<string>();
+    for (const row of (cRes.data ?? []) as { owner_id: string; viewer_id: string }[]) {
+      if (row.owner_id === me.id) given.add(row.viewer_id);
+      if (row.viewer_id === me.id) received.add(row.owner_id);
+    }
+    setGivenCardIds(given);
+    setReceivedCardIds(received);
   }, [me.id]);
+
+  async function toggleAccessCard(friend: Profile) {
+    setMessage(null);
+    const hasGiven = givenCardIds.has(friend.id);
+    try {
+      if (hasGiven) {
+        const { error } = await supabase
+          .from('access_cards')
+          .delete()
+          .eq('owner_id', me.id)
+          .eq('viewer_id', friend.id);
+        if (error) throw error;
+        setGivenCardIds((prev) => {
+          const next = new Set(prev);
+          next.delete(friend.id);
+          return next;
+        });
+        setMessage({ text: `Revoked ${friend.display_name}'s Access Card.`, ok: true });
+      } else {
+        const { error } = await supabase
+          .from('access_cards')
+          .insert({ owner_id: me.id, viewer_id: friend.id });
+        if (error) throw error;
+        setGivenCardIds((prev) => new Set([...prev, friend.id]));
+        setMessage({ text: `Gave ${friend.display_name} your Access Card.`, ok: true });
+      }
+    } catch (e) {
+      setMessage({ text: errorMessage(e), ok: false });
+    }
+  }
 
   useEffect(() => {
     if (active) load();
@@ -228,24 +279,62 @@ export function FriendsScreen({
             </Text>
           </View>
         }
-        renderItem={({ item }) => (
-          <Pressable
-            onLongPress={() => confirmRemove(item)}
-            style={({ pressed }) => [styles.friend, pressed && { opacity: 0.7 }]}
-          >
-            <Avatar url={item.avatar_url} name={item.display_name} size={42} />
-            <Text style={{ color: colors.text, fontSize: 15, fontWeight: '500', flex: 1 }} numberOfLines={1}>
-              {item.display_name}
-            </Text>
-            <Text style={{ color: colors.textDim, fontSize: 12 }}>Hold to remove</Text>
-          </Pressable>
-        )}
+        renderItem={({ item }) => {
+          const gaveCard = givenCardIds.has(item.id);
+          const hasTheirCard = receivedCardIds.has(item.id);
+          return (
+            <Pressable
+              onPress={() => setSelectedFriend(item)}
+              onLongPress={() => confirmRemove(item)}
+              style={({ pressed }) => [styles.friend, pressed && { opacity: 0.72 }]}
+            >
+              <Avatar url={item.avatar_url} name={item.display_name} size={42} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
+                  {item.display_name}
+                </Text>
+                <Text style={{ color: hasTheirCard ? colors.accent : colors.textDim, fontSize: 12, marginTop: 1 }}>
+                  {hasTheirCard ? 'Tap to view history' : 'Hold to remove'}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => toggleAccessCard(item)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={gaveCard ? `Revoke Access Card from ${item.display_name}` : `Give Access Card to ${item.display_name}`}
+                style={({ pressed }) => [
+                  styles.cardBtn,
+                  {
+                    backgroundColor: gaveCard ? colors.accentSoft : colors.surfaceHigh,
+                    borderColor: gaveCard ? colors.accent : colors.border,
+                  },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <AccessCardIcon color={gaveCard ? colors.accent : colors.textDim} filled={gaveCard} size={15} />
+                <Text style={{ color: gaveCard ? colors.accent : colors.textDim, fontSize: 11, fontWeight: '700' }}>
+                  {gaveCard ? 'Card' : 'Give'}
+                </Text>
+              </Pressable>
+            </Pressable>
+          );
+        }}
         ListFooterComponent={
           <View style={[styles.footer, { borderTopColor: colors.border }]}>
             <Text style={{ color: colors.textDim, fontSize: 13 }}>Signed in as {me.display_name}</Text>
             <Button label="Sign out" variant="ghost" onPress={onSignOut} />
           </View>
         }
+      />
+
+      <FriendHistorySheet
+        visible={!!selectedFriend}
+        friend={selectedFriend}
+        currentUserId={me.id}
+        gaveCard={selectedFriend ? givenCardIds.has(selectedFriend.id) : false}
+        hasCardFromThem={selectedFriend ? receivedCardIds.has(selectedFriend.id) : false}
+        onToggleCard={toggleAccessCard}
+        onClose={() => setSelectedFriend(null)}
       />
 
       <Modal visible={scanning} animationType="slide" onRequestClose={() => setScanning(false)}>
@@ -317,6 +406,15 @@ const styles = StyleSheet.create({
   message: { fontSize: 13 },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: 54 },
   friend: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(3) },
+  cardBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   footer: {
     marginTop: space(8),
     paddingTop: space(5),
