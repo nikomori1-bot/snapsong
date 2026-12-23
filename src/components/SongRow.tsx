@@ -34,8 +34,7 @@ export function SongRow({
   const titleColor = overMedia ? '#FFFFFF' : playing ? colors.accent : colors.text;
   const artistColor = overMedia ? 'rgba(255,255,255,0.78)' : colors.textDim;
   const playBg = playing ? colors.accent : overMedia ? 'rgba(255,255,255,0.22)' : colors.surface;
-  const darkGlyph = colors.accent === '#FFB547' || colors.accent === '#34D399';
-  const playGlyph = playing ? (darkGlyph ? '#000000' : '#FFFFFF') : overMedia ? '#FFFFFF' : colors.text;
+  const playGlyph = playing ? colors.accentText : overMedia ? '#FFFFFF' : colors.text;
 
   const content = (
     <Pressable

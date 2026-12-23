@@ -76,8 +76,7 @@ function FeedSlide({
   const slideTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
 
-  const darkAccentText = colors.accent === '#FFB547' || colors.accent === '#34D399';
-  const onAccent = darkAccentText ? '#000000' : '#FFFFFF';
+  const onAccent = colors.accentText;
 
   return (
     <View style={{ width, height, backgroundColor: '#000000' }}>

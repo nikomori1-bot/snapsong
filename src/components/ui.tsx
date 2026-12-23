@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
+import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '../lib/theme';
 import { radius, space } from '../theme';
 
@@ -9,19 +10,29 @@ export function Button({
   disabled,
   loading,
   variant = 'primary',
+  arrow = false,
   style,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'ink' | 'secondary' | 'ghost';
+  /** Adds the signature circular trailing arrow badge. */
+  arrow?: boolean;
   style?: ViewStyle;
 }) {
   const { colors } = useTheme();
   const off = disabled || loading;
-  const darkTextOnAccent = colors.accent === '#FFB547' || colors.accent === '#34D399';
-  const primaryTextColor = darkTextOnAccent ? '#000000' : '#FFFFFF';
+  const fg =
+    variant === 'primary'
+      ? colors.accentText
+      : variant === 'ink'
+        ? colors.surfaceInkText
+        : variant === 'ghost'
+          ? colors.textDim
+          : colors.text;
+
   return (
     <Pressable
       onPress={onPress}
@@ -31,30 +42,58 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         variant === 'primary' && { backgroundColor: colors.accent },
+        variant === 'ink' && { backgroundColor: colors.surfaceInk },
         variant === 'secondary' && {
           backgroundColor: colors.surfaceHigh,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.borderStrong,
         },
         variant === 'ghost' && styles.ghost,
+        arrow && styles.arrowPadding,
         off && styles.disabled,
         pressed && !off && styles.pressed,
         style,
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? primaryTextColor : colors.text} />
+        <ActivityIndicator color={fg} />
       ) : (
-        <Text
-          style={[
-            styles.buttonText,
-            { color: colors.text },
-            variant === 'primary' && { color: primaryTextColor, fontWeight: '700' },
-            variant === 'ghost' && { color: colors.textDim },
-          ]}
-        >
-          {label}
-        </Text>
+        <View style={styles.inner}>
+          <Text
+            style={[
+              styles.buttonText,
+              { color: fg },
+              (variant === 'primary' || variant === 'ink') && { fontWeight: '700' },
+            ]}
+          >
+            {label}
+          </Text>
+          {arrow ? (
+            <View
+              style={[
+                styles.arrowChip,
+                {
+                  backgroundColor:
+                    variant === 'primary'
+                      ? 'rgba(0,0,0,0.16)'
+                      : variant === 'ink'
+                        ? 'rgba(255,255,255,0.16)'
+                        : colors.surface,
+                },
+              ]}
+            >
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M9 6l6 6-6 6"
+                  stroke={variant === 'secondary' ? colors.text : fg}
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </View>
+          ) : null}
+        </View>
       )}
     </Pressable>
   );
@@ -85,9 +124,9 @@ export function Avatar({ url, name, size = 36 }: { url?: string | null; name: st
         r,
         styles.avatarFallback,
         {
-          backgroundColor: colors.surfaceHigh,
+          backgroundColor: colors.accentSoft,
           borderWidth: 1,
-          borderColor: colors.borderStrong,
+          borderColor: colors.border,
         },
       ]}
     >
@@ -111,9 +150,26 @@ export function Empty({ title, body, children }: { title: string; body?: string;
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 50,
+    minHeight: 52,
     paddingHorizontal: space(5),
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arrowPadding: {
+    paddingRight: 8,
+    paddingLeft: space(5),
+  },
+  inner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space(3),
+  },
+  arrowChip: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -123,6 +179,6 @@ const styles = StyleSheet.create({
   buttonText: { fontSize: 15, fontWeight: '600', letterSpacing: -0.1 },
   avatarFallback: { alignItems: 'center', justifyContent: 'center' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space(8) },
-  emptyTitle: { fontSize: 18, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
-  emptyBody: { fontSize: 13, lineHeight: 18, textAlign: 'center', marginTop: space(2), maxWidth: 280 },
+  emptyTitle: { fontSize: 20, fontWeight: '700', textAlign: 'center', letterSpacing: -0.4 },
+  emptyBody: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: space(2), maxWidth: 280 },
 });

@@ -436,6 +436,8 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
           onPress={share}
           disabled={!photo || !track}
           loading={posting}
+          variant={photo && track ? 'ink' : 'primary'}
+          arrow={!!(photo && track)}
           style={{ marginBottom: insets.bottom + TAB_BAR_CLEARANCE - 16 }}
         />
       ) : null}

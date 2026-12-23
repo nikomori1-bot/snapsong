@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, type ListViewToken } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +20,7 @@ import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
 import { LikeButton } from '../components/LikeButton';
 import { PhotoViewerModal } from '../components/PhotoViewerModal';
 import { SongRow } from '../components/SongRow';
+import { StreakCalendarCard } from '../components/StreakCalendarCard';
 import { Empty } from '../components/ui';
 import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
 
@@ -134,15 +135,17 @@ export function HistoryScreen({
   );
 
   const streak = stats?.current_streak ?? 0;
+  const postedDates = useMemo(() => new Set(posts.map((p) => p.post_date)), [posts]);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space(3), backgroundColor: colors.bg }]}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>History</Text>
-        <Text style={[styles.subtitle, { color: colors.textDim }]}>
-          {posts.length} {posts.length === 1 ? 'day' : 'days'} shared
-          {streak > 0 ? ` · ${streak} day streak` : ''}
-        </Text>
+        <View style={[styles.countPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.countPillText, { color: colors.text }]}>
+            {posts.length} {posts.length === 1 ? 'post' : 'posts'}
+          </Text>
+        </View>
       </View>
       <FlatList
         data={posts}
@@ -156,6 +159,16 @@ export function HistoryScreen({
           flexGrow: 1,
         }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.accent} />}
+        ListHeaderComponent={
+          !loading ? (
+            <StreakCalendarCard
+              postedDates={postedDates}
+              streak={streak}
+              daysInApp={stats?.days_in_app ?? 1}
+              totalPosts={stats?.total_posts ?? posts.length}
+            />
+          ) : undefined
+        }
         ListEmptyComponent={
           loading ? undefined : (
             <Empty
@@ -260,12 +273,24 @@ export function HistoryCard({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: space(4), paddingBottom: space(1) },
-  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
-  subtitle: { fontSize: 13, marginTop: space(1) },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space(4),
+    paddingBottom: space(2),
+  },
+  title: { fontSize: 32, fontWeight: '700', letterSpacing: -0.9 },
+  countPill: {
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  countPillText: { fontSize: 12, fontWeight: '700' },
   card: {
     gap: space(3),
-    borderRadius: radius.lg,
+    borderRadius: 26,
     borderWidth: StyleSheet.hairlineWidth,
     padding: space(3),
   },
@@ -275,16 +300,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   date: {
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.3,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.4,
     textTransform: 'uppercase',
     paddingHorizontal: space(1),
   },
   photo: {
     width: '100%',
     aspectRatio: 4 / 5,
-    borderRadius: radius.md,
+    borderRadius: 20,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
   },

@@ -27,7 +27,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((saved) => {
         if (saved === 'ocean') setThemeIdState('blue');
-        else if (saved && ['amber', 'blue', 'mint', 'rose', 'violet', 'paper'].includes(saved)) {
+        else if (
+          saved &&
+          ['ember', 'forest', 'amber', 'blue', 'mint', 'rose', 'violet', 'paper'].includes(saved)
+        ) {
           setThemeIdState(saved as ThemeId);
         }
       })

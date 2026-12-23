@@ -191,11 +191,11 @@ export function FriendsScreen({
               <SettingsGearButton onPress={onOpenSettings} />
             </View>
 
-            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.card, { backgroundColor: colors.surfaceInk }]}>
               <View style={styles.meHeader}>
-                <Avatar url={me.avatar_url} name={me.display_name} size={42} />
+                <Avatar url={me.avatar_url} name={me.display_name} size={44} />
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.meName, { color: colors.text }]} numberOfLines={1}>
+                  <Text style={[styles.meName, { color: colors.surfaceInkText }]} numberOfLines={1}>
                     {me.display_name}
                   </Text>
                   <Pressable onPress={onOpenSettings} hitSlop={6}>
@@ -207,15 +207,15 @@ export function FriendsScreen({
               </View>
 
               <View style={styles.qr}>
-                <QRCode value={link} size={148} backgroundColor="#FFFFFF" color="#0B0B0C" />
+                <QRCode value={link} size={144} backgroundColor="#FFFFFF" color="#0F0F10" />
               </View>
-              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '500', letterSpacing: 0.4 }}>
+              <Text style={{ color: colors.surfaceInkDim, fontSize: 11, fontWeight: '700', letterSpacing: 0.8 }}>
                 YOUR FRIEND CODE
               </Text>
               <View
                 style={[
                   styles.codePill,
-                  { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+                  { backgroundColor: 'rgba(255,255,255,0.10)', borderColor: 'rgba(255,255,255,0.16)' },
                 ]}
               >
                 <Text selectable style={[styles.code, { color: colors.accent }]}>
@@ -224,7 +224,8 @@ export function FriendsScreen({
               </View>
               <Button
                 label="Share invite"
-                variant="secondary"
+                variant="primary"
+                arrow
                 style={{ alignSelf: 'stretch', marginTop: space(1) }}
                 onPress={() =>
                   Share.share({

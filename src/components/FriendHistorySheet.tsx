@@ -275,38 +275,38 @@ export function FriendHistorySheet({
                     <View
                       style={[
                         styles.statsCard,
-                        { backgroundColor: colors.bg, borderColor: colors.border },
+                        { backgroundColor: colors.surfaceInk },
                       ]}
                     >
                       <View style={styles.statCell}>
-                        <Text style={[styles.statValue, { color: colors.text }]}>
+                        <Text style={[styles.statValue, { color: colors.surfaceInkText }]}>
                           {stats ? stats.days_in_app : '—'}
                         </Text>
-                        <Text style={[styles.statLabel, { color: colors.textDim }]}>
+                        <Text style={[styles.statLabel, { color: colors.surfaceInkDim }]}>
                           {stats?.days_in_app === 1 ? 'Day' : 'Days'}
                         </Text>
                       </View>
-                      <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+                      <View style={[styles.statDivider, { backgroundColor: 'rgba(255,255,255,0.14)' }]} />
                       <View style={styles.statCell}>
                         <View style={styles.streakRow}>
-                          {streak > 0 ? <FlameIcon color="#FF9F0A" size={16} /> : null}
+                          {streak > 0 ? <FlameIcon color={colors.accent} size={16} /> : null}
                           <Text
                             style={[
                               styles.statValue,
-                              { color: streak > 0 ? '#FF9F0A' : colors.text },
+                              { color: streak > 0 ? colors.accent : colors.surfaceInkText },
                             ]}
                           >
                             {stats ? streak : '—'}
                           </Text>
                         </View>
-                        <Text style={[styles.statLabel, { color: colors.textDim }]}>Streak</Text>
+                        <Text style={[styles.statLabel, { color: colors.surfaceInkDim }]}>Streak</Text>
                       </View>
-                      <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+                      <View style={[styles.statDivider, { backgroundColor: 'rgba(255,255,255,0.14)' }]} />
                       <View style={styles.statCell}>
-                        <Text style={[styles.statValue, { color: colors.text }]}>
+                        <Text style={[styles.statValue, { color: colors.surfaceInkText }]}>
                           {stats ? stats.total_posts : '—'}
                         </Text>
-                        <Text style={[styles.statLabel, { color: colors.textDim }]}>
+                        <Text style={[styles.statLabel, { color: colors.surfaceInkDim }]}>
                           {stats?.total_posts === 1 ? 'Post' : 'Posts'}
                         </Text>
                       </View>
@@ -460,9 +460,8 @@ const styles = StyleSheet.create({
   statsCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: space(3),
+    borderRadius: 24,
+    paddingVertical: space(4),
   },
   statCell: {
     flex: 1,

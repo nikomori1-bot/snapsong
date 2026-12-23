@@ -152,28 +152,19 @@ export function PhotoViewerModal({
               accessibilityLabel="Save photo to gallery"
             >
               {saving ? (
-                <ActivityIndicator
-                  color={colors.accent === '#FFB547' || colors.accent === '#34D399' ? '#000000' : '#FFFFFF'}
-                  size="small"
-                />
+                <ActivityIndicator color={colors.accentText} size="small" />
               ) : (
                 <>
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"
-                      stroke={colors.accent === '#FFB547' || colors.accent === '#34D399' ? '#000000' : '#FFFFFF'}
+                      stroke={colors.accentText}
                       strokeWidth={2.2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
                   </Svg>
-                  <Text
-                    style={{
-                      color: colors.accent === '#FFB547' || colors.accent === '#34D399' ? '#000000' : '#FFFFFF',
-                      fontSize: 14,
-                      fontWeight: '700',
-                    }}
-                  >
+                  <Text style={{ color: colors.accentText, fontSize: 14, fontWeight: '700' }}>
                     Save
                   </Text>
                 </>

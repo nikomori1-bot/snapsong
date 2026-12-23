@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
 import { GOOGLE_WEB_CLIENT_ID } from '../config';
 import { errorMessage, supabase } from '../lib/supabase';
@@ -25,8 +25,38 @@ if (GOOGLE_WEB_CLIENT_ID) {
   GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
 }
 
+function InputIcon({ kind, color }: { kind: 'name' | 'email' | 'password'; color: string }) {
+  if (kind === 'name') {
+    return (
+      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+        <Circle cx={12} cy={8.5} r={3.5} stroke={color} strokeWidth={2} />
+        <Path d="M5 19.5c0-3.2 3.1-5.5 7-5.5s7 2.3 7 5.5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  if (kind === 'email') {
+    return (
+      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+        <Circle cx={12} cy={12} r={3.5} stroke={color} strokeWidth={2} />
+        <Path
+          d="M15.5 12v1.2a2.3 2.3 0 0 0 4.6 0V12a8.1 8.1 0 1 0-4 7"
+          stroke={color}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+      <Circle cx={9} cy={15} r={4} stroke={color} strokeWidth={2} />
+      <Path d="M12 12l7-7M16.5 7.5l2.5 2.5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 export function SignInScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -109,7 +139,7 @@ export function SignInScreen() {
     try {
       await GoogleSignin.hasPlayServices();
       const res = await GoogleSignin.signIn();
-      if (!isSuccessResponse(res)) return; // cancelled
+      if (!isSuccessResponse(res)) return;
       const idToken = res.data.idToken;
       if (!idToken) throw new Error('Google did not return a sign-in token.');
       const { error: authError } = await supabase.auth.signInWithIdToken({ provider: 'google', token: idToken });
@@ -123,6 +153,9 @@ export function SignInScreen() {
   }
 
   const keyboardOpen = keyboardHeight > 0;
+  const now = new Date();
+  const weekday = now.toLocaleDateString('en-US', { weekday: 'short' });
+  const dayNum = now.getDate();
 
   return (
     <KeyboardAvoidingView
@@ -130,201 +163,96 @@ export function SignInScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={0}
     >
+      {/* Atmospheric glowing orb inspired by the warm frosted-glass reference */}
+      <View pointerEvents="none" style={styles.orbWrap}>
+        <Svg width={380} height={380} viewBox="0 0 380 380">
+          <Defs>
+            <RadialGradient id="orbGlow" cx="50%" cy="50%" r="50%">
+              <Stop offset="0%" stopColor={colors.orb} stopOpacity={isDark ? '0.45' : '0.62'} />
+              <Stop offset="55%" stopColor={colors.orb} stopOpacity={isDark ? '0.18' : '0.24'} />
+              <Stop offset="100%" stopColor={colors.orb} stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Circle cx={190} cy={190} r={185} fill="url(#orbGlow)" />
+        </Svg>
+      </View>
+
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[
           styles.scroll,
           {
-            paddingTop: insets.top + space(keyboardOpen ? 4 : 10),
-            paddingBottom: keyboardOpen ? keyboardHeight + space(8) : insets.bottom + space(8),
+            paddingTop: insets.top + space(keyboardOpen ? 3 : 6),
+            paddingBottom: keyboardOpen ? keyboardHeight + space(8) : insets.bottom + space(6),
           },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets
       >
-        <View style={[styles.hero, keyboardOpen && styles.heroCompact]}>
-          <View
-            style={[
-              styles.brandBadge,
-              { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+        {/* Top bar */}
+        <View style={styles.topRow}>
+          <View style={styles.brandRow}>
+            <View style={[styles.brandDot, { backgroundColor: colors.accent }]} />
+            <Text style={[styles.brandName, { color: colors.textDim }]}>snapsong</Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              setMode(mode === 'signin' ? 'signup' : 'signin');
+              setError(null);
+              setNotice(null);
+            }}
+            style={({ pressed }) => [
+              styles.modePill,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+              pressed && { opacity: 0.78 },
             ]}
           >
-            <Svg width={28} height={28} viewBox="0 0 32 32">
-              <Circle cx={16} cy={16} r={12.5} stroke={colors.accent} strokeWidth={2} fill="none" />
-              <Path
-                d="M18.5 9.5v9.2a3 3 0 1 1-1.8-2.75V11.3l4.6-1.2v2.1l-2.8.75"
-                stroke={colors.text}
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                fill="none"
-              />
-            </Svg>
-          </View>
-          <Text style={[styles.logo, { color: colors.text }, keyboardOpen && { fontSize: 34 }]}>snapsong</Text>
-          {!keyboardOpen ? (
-            <Text style={{ color: colors.textDim, fontSize: 15, marginTop: space(2), lineHeight: 22 }}>
-              One photo and one song a day.{'\n'}Swipe through what your friends picked.
+            <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600' }}>
+              {mode === 'signin' ? 'Sign up' : 'Log in'}
             </Text>
-          ) : null}
+          </Pressable>
         </View>
 
+        {/* Main frosted card */}
         <View
           style={[
             styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            {
+              backgroundColor: colors.glass,
+              borderColor: colors.borderStrong,
+            },
           ]}
         >
-          <View
-            style={[
-              styles.modeRow,
-              { backgroundColor: colors.bg, borderColor: colors.border },
-            ]}
-          >
-            <Pressable
-              onPress={() => { setMode('signin'); setError(null); setNotice(null); }}
-              style={[
-                styles.modeTab,
-                mode === 'signin' && {
-                  backgroundColor: colors.surfaceHigh,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: colors.borderStrong,
-                },
-              ]}
-            >
-              <Text style={[styles.modeText, { color: mode === 'signin' ? colors.text : colors.textDim }]}>
-                Sign in
+          <View style={styles.cardTitleRow}>
+            <View>
+              <Text style={[styles.title, { color: colors.text }]}>
+                {mode === 'signin' ? 'Log in' : 'Sign up'}
               </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => { setMode('signup'); setError(null); setNotice(null); }}
-              style={[
-                styles.modeTab,
-                mode === 'signup' && {
-                  backgroundColor: colors.surfaceHigh,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: colors.borderStrong,
-                },
-              ]}
-            >
-              <Text style={[styles.modeText, { color: mode === 'signup' ? colors.text : colors.textDim }]}>
-                Create account
-              </Text>
-            </Pressable>
-          </View>
-
-          {mode === 'signup' ? (
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              onFocus={() => {
-                setFocused('name');
-                setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
-              }}
-              onBlur={() => setFocused(null)}
-              placeholder="Your name"
-              placeholderTextColor={colors.textDim}
-              autoCapitalize="words"
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.bg,
-                  color: colors.text,
-                  borderColor: focused === 'name' ? colors.accent : colors.border,
-                },
-              ]}
-            />
-          ) : null}
-
-          <TextInput
-            value={email}
-            onChangeText={setEmail}
-            onFocus={() => {
-              setFocused('email');
-              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
-            }}
-            onBlur={() => setFocused(null)}
-            placeholder="Email"
-            placeholderTextColor={colors.textDim}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.bg,
-                color: colors.text,
-                borderColor: focused === 'email' ? colors.accent : colors.border,
-              },
-            ]}
-          />
-
-          <TextInput
-            value={password}
-            onChangeText={setPassword}
-            onFocus={() => {
-              setFocused('password');
-              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
-            }}
-            onBlur={() => setFocused(null)}
-            placeholder="Password"
-            placeholderTextColor={colors.textDim}
-            secureTextEntry
-            autoCapitalize="none"
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.bg,
-                color: colors.text,
-                borderColor: focused === 'password' ? colors.accent : colors.border,
-              },
-            ]}
-            onSubmitEditing={submitEmail}
-          />
-
-          {error ? (
-            <View style={[styles.alert, { backgroundColor: colors.dangerSoft }]}>
-              <Text style={{ color: colors.danger, fontSize: 13, lineHeight: 18 }}>{error}</Text>
+              {!keyboardOpen ? (
+                <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
+                  {weekday} {dayNum} · Daily photo + song
+                </Text>
+              ) : null}
             </View>
-          ) : null}
-          {notice ? (
-            <View style={[styles.alert, { backgroundColor: colors.accentSoft }]}>
-              <Text style={{ color: colors.accent, fontSize: 13, lineHeight: 18 }}>{notice}</Text>
-            </View>
-          ) : null}
 
-          <Button
-            label={mode === 'signin' ? 'Sign in' : 'Create account'}
-            onPress={submitEmail}
-            loading={busy}
-            disabled={googleBusy}
-            style={{ marginTop: space(1) }}
-          />
-
-          {GOOGLE_WEB_CLIENT_ID ? (
-            <>
-              <View style={styles.dividerRow}>
-                <View style={[styles.divider, { backgroundColor: colors.borderStrong }]} />
-                <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '500' }}>OR</Text>
-                <View style={[styles.divider, { backgroundColor: colors.borderStrong }]} />
-              </View>
+            {GOOGLE_WEB_CLIENT_ID ? (
               <Pressable
                 onPress={signInGoogle}
                 disabled={busy || googleBusy}
                 accessibilityRole="button"
                 accessibilityLabel="Continue with Google"
                 style={({ pressed }) => [
-                  styles.googleBtn,
+                  styles.googlePill,
                   (busy || googleBusy) && { opacity: 0.5 },
-                  pressed && !busy && !googleBusy && { transform: [{ scale: 0.98 }], opacity: 0.92 },
+                  pressed && !busy && !googleBusy && { transform: [{ scale: 0.96 }], opacity: 0.9 },
                 ]}
               >
                 {googleBusy ? (
-                  <ActivityIndicator color="#1F1F1F" />
+                  <ActivityIndicator color="#1F1F1F" size="small" />
                 ) : (
                   <>
-                    <Svg width={20} height={20} viewBox="0 0 48 48">
+                    <Svg width={16} height={16} viewBox="0 0 48 48">
                       <Path
                         fill="#EA4335"
                         d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
@@ -342,13 +270,146 @@ export function SignInScreen() {
                         d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
                       />
                     </Svg>
-                    <Text style={styles.googleBtnText}>Continue with Google</Text>
+                    <Text style={styles.googlePillText}>Google</Text>
                   </>
                 )}
               </Pressable>
-            </>
+            ) : null}
+          </View>
+
+          {mode === 'signup' ? (
+            <View
+              style={[
+                styles.inputPill,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: focused === 'name' ? colors.accent : colors.border,
+                },
+              ]}
+            >
+              <View style={[styles.iconChip, { backgroundColor: colors.surfaceHigh }]}>
+                <InputIcon kind="name" color={focused === 'name' ? colors.accent : colors.textDim} />
+              </View>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                onFocus={() => {
+                  setFocused('name');
+                  setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+                }}
+                onBlur={() => setFocused(null)}
+                placeholder="your name"
+                placeholderTextColor={colors.textDim}
+                autoCapitalize="words"
+                style={[styles.inputField, { color: colors.text }]}
+              />
+            </View>
           ) : null}
+
+          <View
+            style={[
+              styles.inputPill,
+              {
+                backgroundColor: colors.surface,
+                borderColor: focused === 'email' ? colors.accent : colors.border,
+              },
+            ]}
+          >
+            <View style={[styles.iconChip, { backgroundColor: colors.surfaceHigh }]}>
+              <InputIcon kind="email" color={focused === 'email' ? colors.accent : colors.textDim} />
+            </View>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              onFocus={() => {
+                setFocused('email');
+                setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+              }}
+              onBlur={() => setFocused(null)}
+              placeholder="e-mail address"
+              placeholderTextColor={colors.textDim}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[styles.inputField, { color: colors.text }]}
+            />
+          </View>
+
+          <View
+            style={[
+              styles.inputPill,
+              {
+                backgroundColor: colors.surface,
+                borderColor: focused === 'password' ? colors.accent : colors.border,
+              },
+            ]}
+          >
+            <View style={[styles.iconChip, { backgroundColor: colors.surfaceHigh }]}>
+              <InputIcon kind="password" color={focused === 'password' ? colors.accent : colors.textDim} />
+            </View>
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              onFocus={() => {
+                setFocused('password');
+                setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+              }}
+              onBlur={() => setFocused(null)}
+              placeholder="password"
+              placeholderTextColor={colors.textDim}
+              secureTextEntry
+              autoCapitalize="none"
+              style={[styles.inputField, { color: colors.text }]}
+              onSubmitEditing={submitEmail}
+            />
+          </View>
+
+          {error ? (
+            <View style={[styles.alert, { backgroundColor: colors.dangerSoft }]}>
+              <Text style={{ color: colors.danger, fontSize: 13, lineHeight: 18 }}>{error}</Text>
+            </View>
+          ) : null}
+          {notice ? (
+            <View style={[styles.alert, { backgroundColor: colors.accentSoft }]}>
+              <Text style={{ color: colors.accent, fontSize: 13, lineHeight: 18 }}>{notice}</Text>
+            </View>
+          ) : null}
+
+          <View style={styles.ctaRow}>
+            <Text style={{ color: colors.textDim, fontSize: 12, flex: 1, lineHeight: 17 }}>
+              {mode === 'signin'
+                ? 'One photo and song a day with your friends.'
+                : 'Posts reset daily at midnight Israel time.'}
+            </Text>
+            <Button
+              label={mode === 'signin' ? 'Log in' : 'Join in'}
+              onPress={submitEmail}
+              loading={busy}
+              disabled={googleBusy}
+              variant="ink"
+              arrow
+            />
+          </View>
         </View>
+
+        {/* Bottom obsidian editorial card inspired by reference */}
+        {!keyboardOpen ? (
+          <View style={[styles.bentoFooter, { backgroundColor: colors.surfaceInk }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.bentoTitle, { color: colors.surfaceInkText }]}>
+                Today's drop
+              </Text>
+              <Text style={[styles.bentoSub, { color: colors.surfaceInkDim }]}>
+                Snap a moment · Pick a soundtrack
+              </Text>
+            </View>
+            <View style={[styles.bentoBadge, { backgroundColor: colors.accent }]}>
+              <Text style={{ color: colors.accentText, fontSize: 12, fontWeight: '700' }}>
+                30s
+              </Text>
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -356,74 +417,130 @@ export function SignInScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  orbWrap: {
+    position: 'absolute',
+    top: -40,
+    right: -85,
+  },
   scroll: {
     flexGrow: 1,
     justifyContent: 'space-between',
-    paddingHorizontal: space(5),
+    paddingHorizontal: space(4),
+    gap: space(5),
   },
-  hero: { paddingBottom: space(6) },
-  heroCompact: { paddingBottom: space(4), flexDirection: 'row', alignItems: 'center', gap: space(3) },
-  brandBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
+  topRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: space(4),
+    justifyContent: 'space-between',
+    paddingHorizontal: space(1),
   },
-  logo: { fontSize: 42, fontWeight: '800', letterSpacing: -1.6 },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  brandDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  brandName: {
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  modePill: {
+    paddingHorizontal: space(4),
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   card: {
     gap: space(3),
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: space(4),
-  },
-  modeRow: {
-    flexDirection: 'row',
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 4,
-    marginBottom: space(1),
-  },
-  modeTab: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: space(2),
-    borderRadius: radius.sm,
-  },
-  modeText: { fontSize: 14, fontWeight: '600' },
-  input: {
-    borderRadius: radius.md,
+    borderRadius: 28,
     borderWidth: 1,
-    paddingHorizontal: space(4),
-    minHeight: 50,
-    fontSize: 16,
+    padding: space(5),
   },
-  alert: {
-    borderRadius: radius.sm,
-    paddingHorizontal: space(3),
-    paddingVertical: space(2),
-  },
-  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), marginVertical: space(1) },
-  divider: { flex: 1, height: StyleSheet.hairlineWidth },
-  googleBtn: {
+  cardTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    minHeight: 50,
-    paddingHorizontal: space(5),
-    borderRadius: radius.md,
+    justifyContent: 'space-between',
+    gap: space(3),
+    marginBottom: space(2),
+  },
+  title: {
+    fontSize: 32,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+  },
+  googlePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
     backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(0,0,0,0.14)',
   },
-  googleBtnText: {
+  googlePillText: {
     color: '#1F1F1F',
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '600',
-    letterSpacing: -0.1,
+  },
+  inputPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    paddingLeft: 7,
+    paddingRight: space(4),
+    minHeight: 54,
+  },
+  iconChip: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inputField: {
+    flex: 1,
+    fontSize: 16,
+    paddingVertical: 12,
+  },
+  alert: {
+    borderRadius: radius.md,
+    paddingHorizontal: space(4),
+    paddingVertical: space(2.5),
+  },
+  ctaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+    marginTop: space(2),
+  },
+  bentoFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+    borderRadius: 28,
+    padding: space(5),
+  },
+  bentoTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  bentoSub: {
+    fontSize: 14,
+    marginTop: 4,
+  },
+  bentoBadge: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
   },
 });
