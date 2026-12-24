@@ -228,6 +228,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
   }
 
   const isSearchingSong = keyboardOpen && !track;
+  const needSongNow = !!photo && !track;
 
   return (
     <KeyboardAvoidingView
@@ -240,7 +241,11 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
         </Text>
         {!isSearchingSong ? (
           <Text style={[styles.subtitle, { color: colors.textDim }]}>
-            Any photo ratio works. Drafts stay saved for 10 min.
+            {photo && track
+              ? 'Ready to share with friends.'
+              : photo
+                ? 'Now search for a song to pair with your photo.'
+                : 'Step 1: Add a photo · Step 2: Pick a song.'}
           </Text>
         ) : null}
       </View>
@@ -252,46 +257,110 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
       ) : null}
 
       {!isSearchingSong ? (
-        <View
-          style={[
-            styles.photoCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          {photo ? (
-            <Pressable
-              onPress={() => pick(false)}
-              style={[styles.photoBox, { backgroundColor: colors.bg, borderColor: colors.borderStrong }]}
-              accessibilityLabel="Change photo"
-            >
-              <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="contain" />
-            </Pressable>
-          ) : (
-            <View
-              style={[
-                styles.photoBox,
-                styles.photoEmpty,
-                { backgroundColor: colors.bg, borderColor: colors.borderStrong },
-              ]}
-            >
-              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '500' }}>No photo</Text>
-            </View>
-          )}
-          <View style={styles.photoActions}>
-            <Button label="Take photo" onPress={() => pick(true)} variant="secondary" />
-            <Button label="From gallery" onPress={() => pick(false)} variant="secondary" />
+        <View style={{ marginTop: space(4), gap: space(2) }}>
+          <View style={styles.stepRow}>
+            <Text style={[styles.stepLabel, { color: photo ? colors.accent : colors.text }]}>
+              1 · PHOTO
+            </Text>
             {photo ? (
-              <Button label="Remove" onPress={removePhoto} variant="ghost" style={{ minHeight: 36 }} />
+              <View style={[styles.donePill, { backgroundColor: colors.accentSoft }]}>
+                <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>Added</Text>
+              </View>
             ) : null}
+          </View>
+
+          <View
+            style={[
+              styles.photoCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: photo ? colors.border : colors.borderStrong,
+              },
+            ]}
+          >
+            {photo ? (
+              <View style={styles.photoFilledWrap}>
+                <View style={[styles.photoBox, { backgroundColor: colors.bg, borderColor: colors.borderStrong }]}>
+                  <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="contain" />
+                </View>
+                <View style={styles.photoFilledActions}>
+                  <View style={styles.photoFilledRow}>
+                    <Button
+                      label="Camera"
+                      onPress={() => pick(true)}
+                      variant="secondary"
+                      style={{ flex: 1, minHeight: 42, paddingHorizontal: space(3) }}
+                    />
+                    <Button
+                      label="Library"
+                      onPress={() => pick(false)}
+                      variant="secondary"
+                      style={{ flex: 1, minHeight: 42, paddingHorizontal: space(3) }}
+                    />
+                  </View>
+                  <Pressable
+                    onPress={removePhoto}
+                    hitSlop={6}
+                    style={({ pressed }) => [
+                      styles.removeBtn,
+                      { backgroundColor: colors.dangerSoft, borderColor: colors.border },
+                      pressed && { opacity: 0.72 },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove photo"
+                  >
+                    <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '600' }}>
+                      Remove photo
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.photoEmptyWrap}>
+                <View
+                  style={[
+                    styles.photoEmptyIcon,
+                    { backgroundColor: colors.accentSoft, borderColor: colors.borderStrong },
+                  ]}
+                >
+                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+                    <Path
+                      d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.3-1.8A1.5 1.5 0 0 1 10.6 3.6h2.8a1.5 1.5 0 0 1 1.2.6L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-8Z"
+                      stroke={colors.accent}
+                      strokeWidth={1.8}
+                      strokeLinejoin="round"
+                    />
+                    <Circle cx={12} cy={12.5} r={3.2} stroke={colors.accent} strokeWidth={1.8} />
+                  </Svg>
+                </View>
+                <View style={styles.photoEmptyBtns}>
+                  <Button
+                    label="Take photo"
+                    onPress={() => pick(true)}
+                    variant="primary"
+                    style={{ flex: 1, minHeight: 46 }}
+                  />
+                  <Button
+                    label="From library"
+                    onPress={() => pick(false)}
+                    variant="secondary"
+                    style={{ flex: 1, minHeight: 46 }}
+                  />
+                </View>
+              </View>
+            )}
           </View>
         </View>
       ) : null}
 
       {track ? (
-        <View style={{ marginTop: space(5), gap: space(2) }}>
-          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '600', letterSpacing: 0.4 }}>
-            SELECTED SONG
-          </Text>
+        <View style={{ marginTop: space(4), gap: space(2) }}>
+          <View style={styles.stepRow}>
+            <Text style={[styles.stepLabel, { color: colors.accent }]}>2 · SONG</Text>
+            <View style={[styles.donePill, { backgroundColor: colors.accentSoft }]}>
+              <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>Added</Text>
+            </View>
+          </View>
           <SongRow
             playKey={`pick-${track.trackId}`}
             trackName={track.trackName}
@@ -310,27 +379,52 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
           />
         </View>
       ) : (
-        <View style={{ flex: 1, marginTop: space(isSearchingSong ? 3 : 4) }}>
+        <View style={{ flex: 1, marginTop: space(isSearchingSong ? 3 : 4), gap: space(2) }}>
+          {!isSearchingSong ? (
+            <View style={styles.stepRow}>
+              <Text style={[styles.stepLabel, { color: needSongNow ? colors.accent : colors.text }]}>
+                2 · SONG
+              </Text>
+              {needSongNow ? (
+                <View style={[styles.donePill, { backgroundColor: colors.accent }]}>
+                  <Text style={{ color: colors.accentText, fontSize: 11, fontWeight: '700' }}>
+                    Next step
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           <View
             style={[
               styles.searchBar,
               {
-                backgroundColor: colors.surfaceHigh,
-                borderColor: focused ? colors.accent : 'transparent',
+                backgroundColor: needSongNow ? colors.surface : colors.surfaceHigh,
+                borderColor: focused || needSongNow ? colors.accent : colors.borderStrong,
               },
             ]}
           >
-            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-              <Circle cx={11} cy={11} r={7} stroke={colors.textDim} strokeWidth={2.1} />
-              <Path d="M20 20l-3.5-3.5" stroke={colors.textDim} strokeWidth={2.1} strokeLinecap="round" />
+            <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+              <Circle
+                cx={11}
+                cy={11}
+                r={7}
+                stroke={focused || needSongNow ? colors.accent : colors.textDim}
+                strokeWidth={2.2}
+              />
+              <Path
+                d="M20 20l-3.5-3.5"
+                stroke={focused || needSongNow ? colors.accent : colors.textDim}
+                strokeWidth={2.2}
+                strokeLinecap="round"
+              />
             </Svg>
             <TextInput
               value={query}
               onChangeText={setQuery}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              placeholder="Search songs"
-              placeholderTextColor={colors.textDim}
+              placeholder={needSongNow ? 'Tap to search for a song…' : 'Search songs or artists…'}
+              placeholderTextColor={needSongNow ? colors.text : colors.textDim}
               style={[styles.searchInput, { color: colors.text }]}
               returnKeyType="search"
               autoCorrect={false}
@@ -344,7 +438,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
             />
             {query.length > 0 ? (
               <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
-                <Text style={{ color: colors.textDim, fontSize: 16, fontWeight: '600', paddingHorizontal: 4 }}>
+                <Text style={{ color: colors.textDim, fontSize: 18, fontWeight: '600', paddingHorizontal: 4 }}>
                   ×
                 </Text>
               </Pressable>
@@ -354,7 +448,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
           {searching ? (
             <ActivityIndicator color={colors.accent} style={{ marginTop: space(4) }} />
           ) : results.length === 0 && query.trim().length >= 2 ? (
-            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(3), paddingHorizontal: space(1) }}>
+            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(2), paddingHorizontal: space(1) }}>
               No matching songs found.
             </Text>
           ) : null}
@@ -389,7 +483,9 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
                         {item.artistName}
                       </Text>
                     </View>
-                    <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>Pick</Text>
+                    <View style={[styles.pickPill, { backgroundColor: colors.accentSoft }]}>
+                      <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>Pick</Text>
+                    </View>
                   </Pressable>
                 )}
               />
@@ -410,7 +506,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
           onPress={share}
           disabled={!photo || !track}
           loading={posting}
-          variant={photo && track ? 'ink' : 'primary'}
+          variant="primary"
           arrow={!!(photo && track)}
           style={{ marginBottom: insets.bottom + TAB_BAR_CLEARANCE - 16 }}
         />
@@ -422,7 +518,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: space(4) },
   header: { paddingTop: space(1) },
-  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
+  title: { fontSize: 30, fontWeight: '700', letterSpacing: -0.7 },
   subtitle: { fontSize: 13, marginTop: space(1), lineHeight: 18 },
   draftBanner: {
     marginTop: space(3),
@@ -430,43 +526,91 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(3),
     paddingVertical: space(2),
   },
-  photoCard: {
+  stepRow: {
     flexDirection: 'row',
-    gap: space(4),
-    marginTop: space(4),
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space(1),
+  },
+  stepLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+  },
+  donePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  photoCard: {
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     padding: space(3),
   },
+  photoEmptyWrap: {
+    alignItems: 'center',
+    gap: space(3),
+    paddingVertical: space(2),
+  },
+  photoEmptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoEmptyBtns: {
+    flexDirection: 'row',
+    gap: space(2),
+    alignSelf: 'stretch',
+  },
+  photoFilledWrap: {
+    flexDirection: 'row',
+    gap: space(3),
+    alignItems: 'center',
+  },
   photoBox: {
-    width: '40%',
+    width: '38%',
     aspectRatio: 1,
     borderRadius: radius.md,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
   },
-  photoEmpty: { alignItems: 'center', justifyContent: 'center' },
-  photoActions: { flex: 1, gap: space(2) },
+  photoFilledActions: {
+    flex: 1,
+    gap: space(2),
+  },
+  photoFilledRow: {
+    flexDirection: 'row',
+    gap: space(2),
+  },
+  removeBtn: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderRadius: 12,
+    borderRadius: radius.pill,
     borderWidth: 1.5,
-    paddingHorizontal: 14,
-    height: 48,
+    paddingHorizontal: 16,
+    height: 52,
   },
   searchInput: {
     flex: 1,
-    height: 46,
+    height: 48,
     fontSize: 16,
     paddingVertical: 0,
     includeFontPadding: false,
   },
   resultsCard: {
     flex: 1,
-    marginTop: space(3),
+    marginTop: space(1),
     marginBottom: space(3),
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
@@ -474,8 +618,9 @@ const styles = StyleSheet.create({
   },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: 66 },
   result: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: 10, paddingHorizontal: 12 },
-  resultArt: { width: 42, height: 42, borderRadius: 9 },
+  resultArt: { width: 42, height: 42, borderRadius: 10 },
   resultTitle: { fontSize: 15, fontWeight: '600', letterSpacing: -0.1 },
+  pickPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill },
   alertError: {
     borderRadius: radius.sm,
     paddingHorizontal: space(3),

@@ -29,6 +29,7 @@ import {
 import { useTheme } from '../lib/theme';
 import { BlurTargetContextProvider, GlassView } from '../components/GlassView';
 import { CommentsSheet } from '../components/CommentsSheet';
+import { DirectMessageSheet, SendIcon } from '../components/DirectMessageSheet';
 import { FriendHistorySheet } from '../components/FriendHistorySheet';
 import { LikeButton } from '../components/LikeButton';
 import { PhotoViewerModal } from '../components/PhotoViewerModal';
@@ -51,6 +52,7 @@ function FeedSlide({
   likeCount,
   onToggleLike,
   onOpenComments,
+  onReplyPrivately,
   onOpenPhoto,
   onOpenProfile,
   onGoPost,
@@ -69,6 +71,7 @@ function FeedSlide({
   likeCount: number;
   onToggleLike: () => void;
   onOpenComments: () => void;
+  onReplyPrivately?: () => void;
   onOpenPhoto: () => void;
   onOpenProfile?: () => void;
   onGoPost: () => void;
@@ -197,6 +200,20 @@ function FeedSlide({
                 <Text style={styles.commentCount}>{commentCount}</Text>
               </Pressable>
             </GlassView>
+
+            {onReplyPrivately ? (
+              <GlassView borderRadius={radius.pill} overMedia intensity={28}>
+                <Pressable
+                  onPress={onReplyPrivately}
+                  style={({ pressed }) => [styles.replyCapsule, pressed && { opacity: 0.78 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reply privately"
+                  hitSlop={6}
+                >
+                  <SendIcon color="#FFFFFF" size={14} />
+                </Pressable>
+              </GlassView>
+            ) : null}
           </View>
         </View>
 
@@ -246,6 +263,7 @@ export function FeedScreen({
   const [activeCommentPost, setActiveCommentPost] = useState<PostWithAuthor | null>(null);
   const [viewerPost, setViewerPost] = useState<PostWithAuthor | null>(null);
   const [activeFriend, setActiveFriend] = useState<Profile | null>(null);
+  const [dmTarget, setDmTarget] = useState<{ friend: Profile; post: PostWithAuthor } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [visibleIndex, setVisibleIndex] = useState(0);
@@ -460,6 +478,20 @@ export function FeedScreen({
             likeCount={likeCounts[item.id] ?? 0}
             onToggleLike={() => handleToggleLike(item.id)}
             onOpenComments={() => setActiveCommentPost(item)}
+            onReplyPrivately={
+              item.user_id !== userId && item.author
+                ? () =>
+                    setDmTarget({
+                      friend: {
+                        id: item.user_id,
+                        display_name: item.author!.display_name,
+                        avatar_url: item.author!.avatar_url,
+                        friend_code: '',
+                      },
+                      post: item,
+                    })
+                : undefined
+            }
             onOpenPhoto={() => {
               if (item.photoUrl) setViewerPost(item);
             }}
@@ -512,6 +544,14 @@ export function FeedScreen({
         hasCardFromThem={activeFriend ? receivedCardIds.has(activeFriend.id) : false}
         onToggleCard={toggleAccessCard}
         onClose={() => setActiveFriend(null)}
+      />
+
+      <DirectMessageSheet
+        visible={!!dmTarget}
+        friend={dmTarget?.friend ?? null}
+        currentUserId={userId}
+        initialReplyPost={dmTarget?.post ?? null}
+        onClose={() => setDmTarget(null)}
       />
 
       <CommentsSheet
@@ -598,6 +638,12 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
+    minHeight: 36,
+  },
+  replyCapsule: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
     minHeight: 36,
   },
   commentCount: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },

@@ -26,12 +26,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((saved) => {
-        if (saved === 'ocean') setThemeIdState('blue');
-        else if (
-          saved &&
-          ['ember', 'forest', 'amber', 'blue', 'mint', 'rose', 'violet', 'paper'].includes(saved)
-        ) {
+        if (saved && ['forest', 'dusk', 'plum', 'clay', 'mist'].includes(saved)) {
           setThemeIdState(saved as ThemeId);
+        } else if (saved === 'blue' || saved === 'ocean') {
+          setThemeIdState('dusk');
+        } else if (saved === 'violet') {
+          setThemeIdState('plum');
+        } else if (saved === 'paper') {
+          setThemeIdState('mist');
+        } else if (saved === 'ember' || saved === 'amber' || saved === 'rose') {
+          setThemeIdState('clay');
+        } else if (saved) {
+          setThemeIdState('forest');
         }
       })
       .catch(() => {});

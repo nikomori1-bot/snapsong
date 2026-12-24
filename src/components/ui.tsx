@@ -1,4 +1,13 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { Image } from 'expo-image';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '../lib/theme';
@@ -42,7 +51,11 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         variant === 'primary' && { backgroundColor: colors.accent },
-        variant === 'ink' && { backgroundColor: colors.surfaceInk },
+        variant === 'ink' && {
+          backgroundColor: colors.surfaceInk,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.borderStrong,
+        },
         variant === 'secondary' && {
           backgroundColor: colors.surfaceHigh,
           borderWidth: StyleSheet.hairlineWidth,
@@ -77,7 +90,7 @@ export function Button({
                     variant === 'primary'
                       ? 'rgba(0,0,0,0.16)'
                       : variant === 'ink'
-                        ? 'rgba(255,255,255,0.16)'
+                        ? colors.surfaceHigh
                         : colors.surface,
                 },
               ]}
@@ -99,26 +112,36 @@ export function Button({
   );
 }
 
-export function Avatar({ url, name, size = 36 }: { url?: string | null; name: string; size?: number }) {
+export function Avatar({
+  url,
+  name,
+  size = 36,
+  previewable = true,
+}: {
+  url?: string | null;
+  name: string;
+  size?: number;
+  /** Tap the avatar to enlarge it in the center of the screen over a dark tinted backdrop. */
+  previewable?: boolean;
+}) {
   const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
   const r = { width: size, height: size, borderRadius: size / 2 };
-  if (url) {
-    return (
-      <Image
-        source={{ uri: url }}
-        cachePolicy="memory-disk"
-        style={[
-          r,
-          {
-            backgroundColor: colors.surfaceHigh,
-            borderWidth: 1,
-            borderColor: colors.borderStrong,
-          },
-        ]}
-      />
-    );
-  }
-  return (
+
+  const avatarEl = url ? (
+    <Image
+      source={{ uri: url }}
+      cachePolicy="memory-disk"
+      style={[
+        r,
+        {
+          backgroundColor: colors.surfaceHigh,
+          borderWidth: 1,
+          borderColor: colors.borderStrong,
+        },
+      ]}
+    />
+  ) : (
     <View
       style={[
         r,
@@ -126,7 +149,7 @@ export function Avatar({ url, name, size = 36 }: { url?: string | null; name: st
         {
           backgroundColor: colors.accentSoft,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.borderStrong,
         },
       ]}
     >
@@ -134,6 +157,75 @@ export function Avatar({ url, name, size = 36 }: { url?: string | null; name: st
         {name.trim().charAt(0).toUpperCase() || '?'}
       </Text>
     </View>
+  );
+
+  if (!previewable) return avatarEl;
+
+  return (
+    <>
+      <Pressable
+        onPress={(e) => {
+          e.stopPropagation?.();
+          setOpen(true);
+        }}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={`View ${name}'s profile photo`}
+        style={({ pressed }) => [pressed && { opacity: 0.85, transform: [{ scale: 0.95 }] }]}
+      >
+        {avatarEl}
+      </Pressable>
+
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={() => setOpen(false)}
+      >
+        <Pressable
+          style={styles.avatarBackdrop}
+          onPress={() => setOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close profile photo preview"
+        >
+          <View style={styles.avatarModalBody}>
+            {url ? (
+              <Image
+                source={{ uri: url }}
+                cachePolicy="memory-disk"
+                style={[
+                  styles.avatarLarge,
+                  {
+                    backgroundColor: colors.surfaceHigh,
+                    borderColor: 'rgba(255,255,255,0.28)',
+                  },
+                ]}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.avatarLarge,
+                  styles.avatarFallback,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: 'rgba(255,255,255,0.24)',
+                  },
+                ]}
+              >
+                <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 92 }}>
+                  {name.trim().charAt(0).toUpperCase() || '?'}
+                </Text>
+              </View>
+            )}
+            <Text style={styles.avatarModalName} numberOfLines={2}>
+              {name}
+            </Text>
+          </View>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -178,6 +270,30 @@ const styles = StyleSheet.create({
   pressed: { transform: [{ scale: 0.975 }], opacity: 0.88 },
   buttonText: { fontSize: 15, fontWeight: '600', letterSpacing: -0.1 },
   avatarFallback: { alignItems: 'center', justifyContent: 'center' },
+  avatarBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(6, 10, 8, 0.82)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: space(6),
+  },
+  avatarModalBody: {
+    alignItems: 'center',
+    gap: space(5),
+  },
+  avatarLarge: {
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    borderWidth: 2,
+  },
+  avatarModalName: {
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    textAlign: 'center',
+  },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space(8) },
   emptyTitle: { fontSize: 20, fontWeight: '700', textAlign: 'center', letterSpacing: -0.4 },
   emptyBody: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: space(2), maxWidth: 280 },

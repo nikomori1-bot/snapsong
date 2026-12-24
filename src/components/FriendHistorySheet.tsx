@@ -29,6 +29,7 @@ import {
 import { useTheme } from '../lib/theme';
 import { HistoryCard } from '../screens/HistoryScreen';
 import { CommentsSheet } from './CommentsSheet';
+import { DirectMessageSheet, SendIcon } from './DirectMessageSheet';
 import { Avatar } from './ui';
 import { radius, space } from '../theme';
 
@@ -91,6 +92,7 @@ export function FriendHistorySheet({
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [activeCommentPost, setActiveCommentPost] = useState<Item | null>(null);
+  const [dmOpen, setDmOpen] = useState(false);
   const [visibleIndex, setVisibleIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [toggling, setToggling] = useState(false);
@@ -160,6 +162,7 @@ export function FriendHistorySheet({
       setVisibleIndex(0);
       setError(null);
       setActiveCommentPost(null);
+      setDmOpen(false);
     }
   }, [visible, friend, load, stop]);
 
@@ -259,9 +262,26 @@ export function FriendHistorySheet({
                     </Text>
                   </View>
                 </View>
-                <Pressable onPress={onClose} hitSlop={10}>
-                  <Text style={[styles.doneText, { color: colors.accent }]}>Done</Text>
-                </Pressable>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
+                  <Pressable
+                    onPress={() => setDmOpen(true)}
+                    style={({ pressed }) => [
+                      styles.msgBtn,
+                      { backgroundColor: colors.accentSoft, borderColor: colors.borderStrong },
+                      pressed && { opacity: 0.75 },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Message ${friend.display_name}`}
+                  >
+                    <SendIcon color={colors.accent} size={13} />
+                    <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '700' }}>
+                      Message
+                    </Text>
+                  </Pressable>
+                  <Pressable onPress={onClose} hitSlop={10}>
+                    <Text style={[styles.doneText, { color: colors.accent }]}>Done</Text>
+                  </Pressable>
+                </View>
               </View>
 
               <FlatList
@@ -425,6 +445,13 @@ export function FriendHistorySheet({
         onClose={() => setActiveCommentPost(null)}
         onCountChange={handleCountChange}
       />
+
+      <DirectMessageSheet
+        visible={dmOpen && !!friend}
+        friend={friend}
+        currentUserId={currentUserId}
+        onClose={() => setDmOpen(false)}
+      />
     </Modal>
   );
 }
@@ -462,6 +489,15 @@ const styles = StyleSheet.create({
   },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: space(3), flex: 1 },
   name: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
+  msgBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   doneText: { fontSize: 15, fontWeight: '600' },
   statsCard: {
     flexDirection: 'row',

@@ -1,17 +1,17 @@
 import { PixelRatio } from 'react-native';
 
 export type Palette = {
-  bg: string; // main app canvas
+  bg: string; // main app canvas (tinted to match theme tone)
   surface: string; // primary card surface
   surfaceHigh: string; // elevated control / chip fill
-  surfaceInk: string; // high-contrast bento feature card (obsidian / deep charcoal)
+  surfaceInk: string; // feature card surface
   surfaceInkText: string; // text on surfaceInk
   surfaceInkDim: string; // muted text on surfaceInk
   border: string; // hairline separator
   borderStrong: string; // crisp card / rim border
   text: string; // primary label
   textDim: string; // secondary label
-  accent: string; // primary brand accent
+  accent: string; // primary brand accent (soft pastel)
   accentText: string; // legible text/icon on accent fill
   accentSoft: string; // subtle accent tint fill
   danger: string;
@@ -19,18 +19,10 @@ export type Palette = {
   scrim: string; // translucent overlay fill
   glass: string; // frosted glass fill
   glassBorder: string; // crisp rim around glass
-  orb: string; // soft atmospheric glow orb (Sign-In, headers)
+  orb: string; // soft atmospheric glow orb
 };
 
-export type ThemeId =
-  | 'ember'
-  | 'forest'
-  | 'amber'
-  | 'blue'
-  | 'mint'
-  | 'rose'
-  | 'violet'
-  | 'paper';
+export type ThemeId = 'forest' | 'dusk' | 'plum' | 'clay' | 'mist';
 
 export type ThemePreset = {
   id: ThemeId;
@@ -40,35 +32,9 @@ export type ThemePreset = {
   colors: Palette;
 };
 
-// Inspired by warm frosted glass + vermilion bento widgets (Ember) and botanical glass (Forest).
+// 5 soft, pastel, fully-tinted themes designed for Liquid Glass.
+// Every theme tints the entire background & surface family — not just the accent.
 export const THEMES: ThemePreset[] = [
-  {
-    id: 'ember',
-    name: 'Ember',
-    isDark: false,
-    swatch: '#FF4D1A',
-    colors: {
-      bg: '#EDEAE4',
-      surface: '#FFFFFF',
-      surfaceHigh: 'rgba(15,15,16,0.06)',
-      surfaceInk: '#FFFFFF',
-      surfaceInkText: '#0F0F10',
-      surfaceInkDim: 'rgba(15,15,16,0.56)',
-      border: 'rgba(15,15,16,0.08)',
-      borderStrong: 'rgba(15,15,16,0.16)',
-      text: '#0F0F10',
-      textDim: 'rgba(15,15,16,0.56)',
-      accent: '#FF4D1A',
-      accentText: '#FFFFFF',
-      accentSoft: 'rgba(255,77,26,0.12)',
-      danger: '#E53935',
-      dangerSoft: 'rgba(229,57,53,0.10)',
-      scrim: 'rgba(255,255,255,0.82)',
-      glass: 'rgba(255,255,255,0.74)',
-      glassBorder: 'rgba(15,15,16,0.10)',
-      orb: '#FF6B1A',
-    },
-  },
   {
     id: 'forest',
     name: 'Forest',
@@ -84,183 +50,129 @@ export const THEMES: ThemePreset[] = [
       border: 'rgba(255,255,255,0.09)',
       borderStrong: 'rgba(183,211,158,0.22)',
       text: '#F1F6ED',
-      textDim: 'rgba(241,246,237,0.62)',
+      textDim: 'rgba(241,246,237,0.64)',
       accent: '#B7D39E',
       accentText: '#0E1B14',
       accentSoft: 'rgba(183,211,158,0.16)',
-      danger: '#FF6B6B',
-      dangerSoft: 'rgba(255,107,107,0.16)',
-      scrim: 'rgba(23,40,31,0.72)',
+      danger: '#E88A8A',
+      dangerSoft: 'rgba(232,138,138,0.16)',
+      scrim: 'rgba(23,40,31,0.74)',
       glass: 'rgba(23,40,31,0.70)',
       glassBorder: 'rgba(183,211,158,0.22)',
       orb: '#8EB373',
     },
   },
   {
-    id: 'amber',
-    name: 'Amber',
+    id: 'dusk',
+    name: 'Dusk',
     isDark: true,
-    swatch: '#FFB547',
+    swatch: '#A4C4E0',
     colors: {
-      bg: '#0A0A0B',
-      surface: '#171719',
-      surfaceHigh: 'rgba(255,255,255,0.08)',
-      surfaceInk: '#1F1F22',
-      surfaceInkText: '#FFFFFF',
-      surfaceInkDim: 'rgba(255,255,255,0.60)',
+      bg: '#0F1822',
+      surface: '#182534',
+      surfaceHigh: 'rgba(164,196,224,0.12)',
+      surfaceInk: '#0B121A',
+      surfaceInkText: '#EEF4FA',
+      surfaceInkDim: 'rgba(238,244,250,0.58)',
       border: 'rgba(255,255,255,0.09)',
-      borderStrong: 'rgba(255,255,255,0.18)',
-      text: '#FFFFFF',
-      textDim: 'rgba(235,235,245,0.60)',
-      accent: '#FFB547',
-      accentText: '#0A0A0B',
-      accentSoft: 'rgba(255,181,71,0.16)',
-      danger: '#FF453A',
-      dangerSoft: 'rgba(255,69,58,0.16)',
-      scrim: 'rgba(23,23,25,0.72)',
-      glass: 'rgba(23,23,25,0.72)',
-      glassBorder: 'rgba(255,255,255,0.18)',
-      orb: '#FF9F0A',
+      borderStrong: 'rgba(164,196,224,0.22)',
+      text: '#EEF4FA',
+      textDim: 'rgba(238,244,250,0.64)',
+      accent: '#A4C4E0',
+      accentText: '#0F1822',
+      accentSoft: 'rgba(164,196,224,0.16)',
+      danger: '#E88A96',
+      dangerSoft: 'rgba(232,138,150,0.16)',
+      scrim: 'rgba(24,37,52,0.74)',
+      glass: 'rgba(24,37,52,0.70)',
+      glassBorder: 'rgba(164,196,224,0.22)',
+      orb: '#7DA8CC',
     },
   },
   {
-    id: 'blue',
-    name: 'Blue',
+    id: 'plum',
+    name: 'Plum',
     isDark: true,
-    swatch: '#0A84FF',
+    swatch: '#CEB4DF',
     colors: {
-      bg: '#0A0A0B',
-      surface: '#171719',
-      surfaceHigh: 'rgba(255,255,255,0.08)',
-      surfaceInk: '#1C2230',
-      surfaceInkText: '#FFFFFF',
-      surfaceInkDim: 'rgba(255,255,255,0.60)',
+      bg: '#191320',
+      surface: '#241C2E',
+      surfaceHigh: 'rgba(206,180,223,0.12)',
+      surfaceInk: '#120D17',
+      surfaceInkText: '#F5EFF8',
+      surfaceInkDim: 'rgba(245,239,248,0.58)',
       border: 'rgba(255,255,255,0.09)',
-      borderStrong: 'rgba(255,255,255,0.18)',
-      text: '#FFFFFF',
-      textDim: 'rgba(235,235,245,0.60)',
-      accent: '#0A84FF',
-      accentText: '#FFFFFF',
-      accentSoft: 'rgba(10,132,255,0.18)',
-      danger: '#FF453A',
-      dangerSoft: 'rgba(255,69,58,0.16)',
-      scrim: 'rgba(23,23,25,0.72)',
-      glass: 'rgba(23,23,25,0.72)',
-      glassBorder: 'rgba(255,255,255,0.18)',
-      orb: '#0A84FF',
+      borderStrong: 'rgba(206,180,223,0.22)',
+      text: '#F5EFF8',
+      textDim: 'rgba(245,239,248,0.64)',
+      accent: '#CEB4DF',
+      accentText: '#191320',
+      accentSoft: 'rgba(206,180,223,0.16)',
+      danger: '#EC939F',
+      dangerSoft: 'rgba(236,147,159,0.16)',
+      scrim: 'rgba(36,28,46,0.74)',
+      glass: 'rgba(36,28,46,0.70)',
+      glassBorder: 'rgba(206,180,223,0.22)',
+      orb: '#B493CB',
     },
   },
   {
-    id: 'mint',
-    name: 'Mint',
+    id: 'clay',
+    name: 'Clay',
     isDark: true,
-    swatch: '#34D399',
+    swatch: '#E4BAA4',
     colors: {
-      bg: '#0A0A0B',
-      surface: '#171719',
-      surfaceHigh: 'rgba(255,255,255,0.08)',
-      surfaceInk: '#13241E',
-      surfaceInkText: '#FFFFFF',
-      surfaceInkDim: 'rgba(255,255,255,0.60)',
+      bg: '#1C1411',
+      surface: '#281E19',
+      surfaceHigh: 'rgba(228,186,164,0.12)',
+      surfaceInk: '#140E0C',
+      surfaceInkText: '#F8F1EC',
+      surfaceInkDim: 'rgba(248,241,236,0.58)',
       border: 'rgba(255,255,255,0.09)',
-      borderStrong: 'rgba(255,255,255,0.18)',
-      text: '#FFFFFF',
-      textDim: 'rgba(235,235,245,0.60)',
-      accent: '#34D399',
-      accentText: '#0A0A0B',
-      accentSoft: 'rgba(52,211,153,0.16)',
-      danger: '#FF453A',
-      dangerSoft: 'rgba(255,69,58,0.16)',
-      scrim: 'rgba(23,23,25,0.72)',
-      glass: 'rgba(23,23,25,0.72)',
-      glassBorder: 'rgba(255,255,255,0.18)',
-      orb: '#34D399',
+      borderStrong: 'rgba(228,186,164,0.22)',
+      text: '#F8F1EC',
+      textDim: 'rgba(248,241,236,0.64)',
+      accent: '#E4BAA4',
+      accentText: '#1C1411',
+      accentSoft: 'rgba(228,186,164,0.16)',
+      danger: '#EE8F86',
+      dangerSoft: 'rgba(238,143,134,0.16)',
+      scrim: 'rgba(40,30,25,0.74)',
+      glass: 'rgba(40,30,25,0.70)',
+      glassBorder: 'rgba(228,186,164,0.22)',
+      orb: '#CE997E',
     },
   },
   {
-    id: 'rose',
-    name: 'Rose',
-    isDark: true,
-    swatch: '#FF375F',
-    colors: {
-      bg: '#0A0A0B',
-      surface: '#171719',
-      surfaceHigh: 'rgba(255,255,255,0.08)',
-      surfaceInk: '#26141A',
-      surfaceInkText: '#FFFFFF',
-      surfaceInkDim: 'rgba(255,255,255,0.60)',
-      border: 'rgba(255,255,255,0.09)',
-      borderStrong: 'rgba(255,255,255,0.18)',
-      text: '#FFFFFF',
-      textDim: 'rgba(235,235,245,0.60)',
-      accent: '#FF375F',
-      accentText: '#FFFFFF',
-      accentSoft: 'rgba(255,55,95,0.16)',
-      danger: '#FF453A',
-      dangerSoft: 'rgba(255,69,58,0.16)',
-      scrim: 'rgba(23,23,25,0.72)',
-      glass: 'rgba(23,23,25,0.72)',
-      glassBorder: 'rgba(255,255,255,0.18)',
-      orb: '#FF375F',
-    },
-  },
-  {
-    id: 'violet',
-    name: 'Violet',
-    isDark: true,
-    swatch: '#BF5AF2',
-    colors: {
-      bg: '#0A0A0B',
-      surface: '#171719',
-      surfaceHigh: 'rgba(255,255,255,0.08)',
-      surfaceInk: '#21162B',
-      surfaceInkText: '#FFFFFF',
-      surfaceInkDim: 'rgba(255,255,255,0.60)',
-      border: 'rgba(255,255,255,0.09)',
-      borderStrong: 'rgba(255,255,255,0.18)',
-      text: '#FFFFFF',
-      textDim: 'rgba(235,235,245,0.60)',
-      accent: '#BF5AF2',
-      accentText: '#FFFFFF',
-      accentSoft: 'rgba(191,90,242,0.18)',
-      danger: '#FF453A',
-      dangerSoft: 'rgba(255,69,58,0.16)',
-      scrim: 'rgba(23,23,25,0.72)',
-      glass: 'rgba(23,23,25,0.72)',
-      glassBorder: 'rgba(255,255,255,0.18)',
-      orb: '#BF5AF2',
-    },
-  },
-  {
-    id: 'paper',
-    name: 'Paper',
+    id: 'mist',
+    name: 'Mist',
     isDark: false,
-    swatch: '#0F0F10',
+    swatch: '#5F876D',
     colors: {
-      bg: '#F4F4F2',
-      surface: '#FFFFFF',
-      surfaceHigh: 'rgba(15,15,16,0.06)',
-      surfaceInk: '#FFFFFF',
-      surfaceInkText: '#0F0F10',
-      surfaceInkDim: 'rgba(15,15,16,0.56)',
-      border: 'rgba(15,15,16,0.09)',
-      borderStrong: 'rgba(15,15,16,0.16)',
-      text: '#0F0F10',
-      textDim: 'rgba(15,15,16,0.56)',
-      accent: '#D97706',
+      bg: '#E6EEE8',
+      surface: '#F6FAF7',
+      surfaceHigh: 'rgba(24,42,31,0.07)',
+      surfaceInk: '#F6FAF7',
+      surfaceInkText: '#182A1F',
+      surfaceInkDim: 'rgba(24,42,31,0.58)',
+      border: 'rgba(24,42,31,0.10)',
+      borderStrong: 'rgba(24,42,31,0.18)',
+      text: '#182A1F',
+      textDim: 'rgba(24,42,31,0.60)',
+      accent: '#5F876D',
       accentText: '#FFFFFF',
-      accentSoft: 'rgba(217,119,6,0.12)',
-      danger: '#DC2626',
-      dangerSoft: 'rgba(220,38,38,0.10)',
-      scrim: 'rgba(255,255,255,0.84)',
-      glass: 'rgba(255,255,255,0.78)',
-      glassBorder: 'rgba(0,0,0,0.10)',
-      orb: '#F59E0B',
+      accentSoft: 'rgba(95,135,109,0.14)',
+      danger: '#B85454',
+      dangerSoft: 'rgba(184,84,84,0.12)',
+      scrim: 'rgba(246,250,247,0.82)',
+      glass: 'rgba(246,250,247,0.76)',
+      glassBorder: 'rgba(24,42,31,0.12)',
+      orb: '#8FB59B',
     },
   },
 ];
 
-export const DEFAULT_THEME_ID: ThemeId = 'ember';
+export const DEFAULT_THEME_ID: ThemeId = 'forest';
 export const colors: Palette = THEMES[0].colors;
 
 // Translucent dark dimming layer for clear glass over photography.
