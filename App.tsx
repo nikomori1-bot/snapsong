@@ -266,14 +266,20 @@ function Main({ userId }: { userId: string }) {
           <View pointerEvents="box-none" style={[styles.bannerWrap, { top: insets.top + space(2) }]}>
             <GlassView borderRadius={radius.lg} overMedia={overMedia} style={styles.banner}>
               <Text style={{ color: overMedia ? '#FFFFFF' : colors.text, fontSize: 14, fontWeight: '500', flex: 1 }}>
-                {banner ?? `Update ${update?.versionName} is ready.`}
+                {banner ?? (Platform.OS === 'web' ? 'New update ready.' : `Update ${update?.versionName} is ready.`)}
               </Text>
               {banner ? (
                 <Button label="OK" variant="ghost" onPress={() => setBanner(null)} />
               ) : (
                 <Button
-                  label="Update"
-                  onPress={() => update && Linking.openURL(update.apkUrl)}
+                  label={Platform.OS === 'web' ? 'Reload' : 'Update'}
+                  onPress={() => {
+                    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                      window.location.reload();
+                    } else if (update) {
+                      Linking.openURL(update.apkUrl);
+                    }
+                  }}
                   style={{ minHeight: 38, paddingHorizontal: space(4) }}
                 />
               )}

@@ -33,6 +33,7 @@ jobs:
       - name: Export Expo Web PWA
         env:
           WEB_BASE_URL: /snapsong
+          EXPO_PUBLIC_WEB_BUILD_ID: ${{ github.run_number }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
         run: npx expo export --platform web --output-dir dist
 
@@ -41,6 +42,8 @@ jobs:
           cp assets/icon.png dist/apple-touch-icon.png
           cp assets/icon.png dist/icon-512.png
           touch dist/.nojekyll
+          VERSION_NAME=$(node -p "require('./package.json').version")
+          printf '{"versionCode":%s,"versionName":"%s"}\n' "${{ github.run_number }}" "$VERSION_NAME" > dist/version.json
           node -e '
             const fs = require("fs");
             const p = "dist/index.html";
