@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  AppState,
+  Keyboard,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { BlurTargetView } from 'expo-blur';
 import * as ExpoLinking from 'expo-linking';
@@ -114,8 +129,11 @@ function Splash() {
 function Main({ userId }: { userId: string }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const { stop } = useAudio();
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
+  const pagerRef = useRef<ScrollViewInstance>(null);
+  const [pageWidth, setPageWidth] = useState(windowWidth);
   const [tab, setTab] = useState<Tab>('feed');
   const [me, setMe] = useState<Profile | null>(null);
   const [todayPost, setTodayPost] = useState<(Post & { photoUrl?: string }) | null | undefined>(undefined);
@@ -185,8 +203,24 @@ function Main({ userId }: { userId: string }) {
   }, [url]);
 
   function go(next: Tab) {
+    const idx = TABS.findIndex((t) => t.key === next);
     if (next !== tab) stop();
     setTab(next);
+    if (idx >= 0) {
+      pagerRef.current?.scrollTo({ x: idx * pageWidth, animated: true });
+    }
+  }
+
+  function handlePagerScrollEnd(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const x = e.nativeEvent.contentOffset.x;
+    const w = e.nativeEvent.layoutMeasurement.width || pageWidth;
+    if (w <= 0) return;
+    const idx = Math.max(0, Math.min(TABS.length - 1, Math.round(x / w)));
+    const next = TABS[idx].key;
+    if (next !== tab) {
+      stop();
+      setTab(next);
+    }
   }
 
   async function signOut() {
@@ -202,63 +236,131 @@ function Main({ userId }: { userId: string }) {
 
   return (
     <BlurTargetContextProvider targetRef={blurTargetRef}>
-      <View style={[styles.fill, { backgroundColor: colors.bg }]}>
+      <View
+        style={[styles.fill, { backgroundColor: colors.bg }]}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && w !== pageWidth) {
+            setPageWidth(w);
+            const idx = TABS.findIndex((t) => t.key === tab);
+            if (idx > 0) {
+              requestAnimationFrame(() => pagerRef.current?.scrollTo({ x: idx * w, animated: false }));
+            }
+          }
+        }}
+      >
         {/* BlurTargetView lets every floating GlassView blur real live content behind it on Android 12+. */}
         <BlurTargetView ref={blurTargetRef} style={styles.fill}>
-          {tab === 'feed' && (
-            <FeedScreen
-              active
-              userId={userId}
-              refreshKey={refreshKey}
-              postedToday={postedToday}
-              onGoPost={() => go('post')}
-              onGoFriends={() => go('friends')}
-              onFriendAdded={() => setRefreshKey((k) => k + 1)}
-            />
-          )}
-          {tab === 'post' &&
-            (todayPost ? (
-              <ScrollView
-                style={[styles.fill, { backgroundColor: colors.bg }]}
-                contentContainerStyle={{
-                  paddingTop: insets.top + space(3),
-                  paddingHorizontal: space(4),
-                  paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
-                }}
-              >
-                <Text style={[styles.pageTitle, { color: colors.text }]}>Today</Text>
-                <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(1), marginBottom: space(4) }}>
-                  You've posted today. Next post opens at midnight Israel time.
-                </Text>
-                <HistoryCard post={todayPost} />
-              </ScrollView>
-            ) : (
-              <PostScreen
+          <ScrollView
+            ref={pagerRef}
+            horizontal
+            pagingEnabled
+            bounces
+            overScrollMode="always"
+            scrollEnabled={!keyboardOpen}
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onMomentumScrollEnd={handlePagerScrollEnd}
+            onScrollEndDrag={Platform.OS === 'web' ? handlePagerScrollEnd : undefined}
+            style={[
+              styles.fill,
+              Platform.OS === 'web'
+                ? // @ts-expect-error scrollSnapType is valid on react-native-web
+                  { scrollSnapType: 'x mandatory', WebkitOverflowScrolling: 'touch' }
+                : null,
+            ]}
+          >
+            <View
+              style={[
+                { width: pageWidth, flex: 1 },
+                Platform.OS === 'web'
+                  ? // @ts-expect-error scrollSnapAlign is valid on react-native-web
+                    { scrollSnapAlign: 'start', scrollSnapStop: 'always' }
+                  : null,
+              ]}
+            >
+              <FeedScreen
+                active={tab === 'feed'}
                 userId={userId}
-                onPosted={async () => {
-                  await loadToday();
-                  setRefreshKey((k) => k + 1);
-                  go('feed');
-                }}
+                refreshKey={refreshKey}
+                postedToday={postedToday}
+                onGoPost={() => go('post')}
+                onGoFriends={() => go('friends')}
+                onFriendAdded={() => setRefreshKey((k) => k + 1)}
               />
-            ))}
-          {tab === 'history' && (
-            <HistoryScreen
-              active
-              userId={userId}
-              refreshKey={refreshKey}
-              onFriendAdded={() => setRefreshKey((k) => k + 1)}
-            />
-          )}
-          {tab === 'friends' && (
-            <FriendsScreen
-              active
-              me={me}
-              refreshKey={refreshKey}
-              onOpenSettings={() => setSettingsOpen(true)}
-              onSignOut={signOut}
-            />
-          )}
+            </View>
+
+            <View
+              style={[
+                { width: pageWidth, flex: 1 },
+                Platform.OS === 'web'
+                  ? // @ts-expect-error scrollSnapAlign is valid on react-native-web
+                    { scrollSnapAlign: 'start', scrollSnapStop: 'always' }
+                  : null,
+              ]}
+            >
+              {todayPost ? (
+                <ScrollView
+                  style={[styles.fill, { backgroundColor: colors.bg }]}
+                  contentContainerStyle={{
+                    paddingTop: insets.top + space(3),
+                    paddingHorizontal: space(4),
+                    paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
+                  }}
+                >
+                  <Text style={[styles.pageTitle, { color: colors.text }]}>Today</Text>
+                  <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(1), marginBottom: space(4) }}>
+                    You've posted today. Next post opens at midnight Israel time.
+                  </Text>
+                  <HistoryCard post={todayPost} />
+                </ScrollView>
+              ) : (
+                <PostScreen
+                  userId={userId}
+                  onPosted={async () => {
+                    await loadToday();
+                    setRefreshKey((k) => k + 1);
+                    go('feed');
+                  }}
+                />
+              )}
+            </View>
+
+            <View
+              style={[
+                { width: pageWidth, flex: 1 },
+                Platform.OS === 'web'
+                  ? // @ts-expect-error scrollSnapAlign is valid on react-native-web
+                    { scrollSnapAlign: 'start', scrollSnapStop: 'always' }
+                  : null,
+              ]}
+            >
+              <HistoryScreen
+                active={tab === 'history'}
+                userId={userId}
+                refreshKey={refreshKey}
+                onFriendAdded={() => setRefreshKey((k) => k + 1)}
+              />
+            </View>
+
+            <View
+              style={[
+                { width: pageWidth, flex: 1 },
+                Platform.OS === 'web'
+                  ? // @ts-expect-error scrollSnapAlign is valid on react-native-web
+                    { scrollSnapAlign: 'start', scrollSnapStop: 'always' }
+                  : null,
+              ]}
+            >
+              <FriendsScreen
+                active={tab === 'friends'}
+                me={me}
+                refreshKey={refreshKey}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onSignOut={signOut}
+              />
+            </View>
+          </ScrollView>
         </BlurTargetView>
 
         {/* Floating Liquid Glass update / friend banner */}

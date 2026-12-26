@@ -451,6 +451,7 @@ export function FeedScreen({
         keyExtractor={(p) => p.id}
         horizontal
         pagingEnabled
+        nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
         windowSize={3}
         initialNumToRender={2}
