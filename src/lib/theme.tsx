@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_THEME_ID, getTheme, type Palette, type ThemeId, type ThemePreset } from '../theme';
 
@@ -58,6 +59,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setThemeId,
     };
   }, [themeId, setThemeId]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const bg = value.colors.bg;
+    document.documentElement.style.backgroundColor = bg;
+    document.body.style.backgroundColor = bg;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', bg);
+  }, [value.colors.bg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
