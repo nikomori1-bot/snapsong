@@ -19,6 +19,9 @@ jobs:
       - name: Deploy site (home, privacy, terms, logo)
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx --yes supabase@latest functions deploy site --no-verify-jwt --remote=fheszyaprxayejwocajl --use-api --yes
+      - name: Deploy itunes-search proxy (iOS web song search)
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: npx --yes supabase@latest functions deploy itunes-search --no-verify-jwt --remote=fheszyaprxayejwocajl --use-api --yes
       - name: Skipped
         if: env.SUPABASE_ACCESS_TOKEN == ''
         run: echo "::warning::Add the SUPABASE_ACCESS_TOKEN secret to deploy edge functions from CI."
