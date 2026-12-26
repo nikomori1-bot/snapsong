@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { israelDate } from '../lib/israelTime';
 import { useTheme } from '../lib/theme';
 import { radius, space } from '../theme';
@@ -71,11 +71,13 @@ export function StreakCalendarCard({
   streak,
   daysInApp,
   totalPosts,
+  onSelectDate,
 }: {
   postedDates: Set<string>;
   streak: number;
   daysInApp: number;
   totalPosts: number;
+  onSelectDate?: (isoDate: string) => void;
 }) {
   const { colors, isDark } = useTheme();
   const [gridWidth, setGridWidth] = useState(0);
@@ -140,9 +142,8 @@ export function StreakCalendarCard({
                   : cell.isFuture
                     ? futureDotText
                     : emptyDotText;
-              return (
+              const dotView = (
                 <View
-                  key={cell.iso}
                   style={[
                     styles.dot,
                     {
@@ -156,6 +157,22 @@ export function StreakCalendarCard({
                   <Text style={[styles.dayNum, { fontSize, color: fg }]}>{cell.dayNum}</Text>
                 </View>
               );
+
+              if (isFilled && onSelectDate) {
+                return (
+                  <Pressable
+                    key={cell.iso}
+                    onPress={() => onSelectDate(cell.iso)}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Jump to ${cell.iso}`}
+                    style={({ pressed }) => [pressed && { opacity: 0.72, transform: [{ scale: 0.92 }] }]}
+                  >
+                    {dotView}
+                  </Pressable>
+                );
+              }
+              return <View key={cell.iso}>{dotView}</View>;
             })}
           </View>
         ))}

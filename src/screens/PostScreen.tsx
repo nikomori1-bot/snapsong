@@ -61,7 +61,7 @@ async function clearDraft(photoUri?: string | null) {
 export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { stop } = useAudio();
+  const { current: currentAudio, toggle: toggleAudio, stop } = useAudio();
   const [photo, setPhoto] = useState<string | null>(null);
   const [track, setTrack] = useState<Track | null>(null);
   const [draftNote, setDraftNote] = useState<string | null>(null);
@@ -166,6 +166,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
 
   function selectTrack(next: Track | null) {
     Keyboard.dismiss();
+    stop();
     setTrack(next);
     setDraftNote(null);
     saveDraft(photo, next);
@@ -465,29 +466,62 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
                 keyExtractor={(t) => String(t.trackId)}
                 keyboardShouldPersistTaps="handled"
                 ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: colors.border }]} />}
-                renderItem={({ item }) => (
-                  <Pressable
-                    onPress={() => selectTrack(item)}
-                    style={({ pressed }) => [styles.result, pressed && { backgroundColor: colors.surfaceHigh }]}
-                  >
-                    <Image
-                      source={{ uri: item.artworkUrl100 }}
-                      cachePolicy="memory-disk"
-                      style={[styles.resultArt, { backgroundColor: colors.surfaceHigh }]}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={[styles.resultTitle, { color: colors.text }]}>
-                        {item.trackName}
-                      </Text>
-                      <Text numberOfLines={1} style={{ color: colors.textDim, fontSize: 13 }}>
-                        {item.artistName}
-                      </Text>
-                    </View>
-                    <View style={[styles.pickPill, { backgroundColor: colors.accentSoft }]}>
-                      <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>Pick</Text>
-                    </View>
-                  </Pressable>
-                )}
+                renderItem={({ item }) => {
+                  const previewKey = `search-${item.trackId}`;
+                  const isPreviewing = currentAudio === previewKey;
+                  return (
+                    <Pressable
+                      onPress={() => selectTrack(item)}
+                      style={({ pressed }) => [styles.result, pressed && { backgroundColor: colors.surfaceHigh }]}
+                    >
+                      <Image
+                        source={{ uri: item.artworkUrl100 }}
+                        cachePolicy="memory-disk"
+                        style={[styles.resultArt, { backgroundColor: colors.surfaceHigh }]}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={[styles.resultTitle, { color: isPreviewing ? colors.accent : colors.text }]}>
+                          {item.trackName}
+                        </Text>
+                        <Text numberOfLines={1} style={{ color: colors.textDim, fontSize: 13 }}>
+                          {item.artistName}
+                        </Text>
+                      </View>
+                      {item.previewUrl ? (
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            toggleAudio(previewKey, item.previewUrl!);
+                          }}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${isPreviewing ? 'Pause' : 'Preview'} ${item.trackName}`}
+                          style={({ pressed }) => [
+                            styles.previewBtn,
+                            {
+                              backgroundColor: isPreviewing ? colors.accent : colors.surfaceHigh,
+                              borderColor: isPreviewing ? colors.accent : colors.border,
+                            },
+                            pressed && { opacity: 0.78 },
+                          ]}
+                        >
+                          {isPreviewing ? (
+                            <Svg width={11} height={11} viewBox="0 0 14 14">
+                              <Path d="M3 2h3v10H3zM8 2h3v10H8z" fill={colors.accentText} />
+                            </Svg>
+                          ) : (
+                            <Svg width={11} height={11} viewBox="0 0 14 14">
+                              <Path d="M4 2.2 L12 7 L4 11.8 Z" fill={colors.text} />
+                            </Svg>
+                          )}
+                        </Pressable>
+                      ) : null}
+                      <View style={[styles.pickPill, { backgroundColor: colors.accentSoft }]}>
+                        <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>Pick</Text>
+                      </View>
+                    </Pressable>
+                  );
+                }}
               />
             </View>
           ) : null}
@@ -620,6 +654,14 @@ const styles = StyleSheet.create({
   result: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: 10, paddingHorizontal: 12 },
   resultArt: { width: 42, height: 42, borderRadius: 10 },
   resultTitle: { fontSize: 15, fontWeight: '600', letterSpacing: -0.1 },
+  previewBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   pickPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill },
   alertError: {
     borderRadius: radius.sm,

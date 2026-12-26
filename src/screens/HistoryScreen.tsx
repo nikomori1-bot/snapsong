@@ -18,6 +18,7 @@ import {
 import { useTheme } from '../lib/theme';
 import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
 import { LikeButton } from '../components/LikeButton';
+import { MonthlyRecapModal } from '../components/MonthlyRecapModal';
 import { PhotoViewerModal } from '../components/PhotoViewerModal';
 import { SongRow } from '../components/SongRow';
 import { StreakCalendarCard } from '../components/StreakCalendarCard';
@@ -40,12 +41,14 @@ export function HistoryScreen({
   const { colors } = useTheme();
   const { play, stop } = useAudio();
   const insets = useSafeAreaInsets();
+  const listRef = useRef<FlatList<Item>>(null);
   const [posts, setPosts] = useState<Item[]>([]);
   const [stats, setStats] = useState<ProfileStats | null>(null);
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [activeCommentPost, setActiveCommentPost] = useState<Item | null>(null);
+  const [recapOpen, setRecapOpen] = useState(false);
   const [visibleIndex, setVisibleIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -138,21 +141,50 @@ export function HistoryScreen({
   const streak = stats?.current_streak ?? 0;
   const postedDates = useMemo(() => new Set(posts.map((p) => p.post_date)), [posts]);
 
+  const handleSelectDate = useCallback(
+    (isoDate: string) => {
+      const idx = posts.findIndex((p) => p.post_date === isoDate);
+      if (idx >= 0) {
+        listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.1 });
+        setVisibleIndex(idx);
+      }
+    },
+    [posts],
+  );
+
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space(3), backgroundColor: colors.bg }]}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>History</Text>
-        <View style={[styles.countPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.countPillText, { color: colors.text }]}>
-            {posts.length} {posts.length === 1 ? 'post' : 'posts'}
-          </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
+          <Pressable
+            onPress={() => setRecapOpen(true)}
+            style={({ pressed }) => [
+              styles.countPill,
+              { backgroundColor: colors.accentSoft, borderColor: colors.borderStrong },
+              pressed && { opacity: 0.78 },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Open monthly recap"
+          >
+            <Text style={[styles.countPillText, { color: colors.accent }]}>Recap</Text>
+          </Pressable>
+          <View style={[styles.countPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.countPillText, { color: colors.text }]}>
+              {posts.length} {posts.length === 1 ? 'post' : 'posts'}
+            </Text>
+          </View>
         </View>
       </View>
       <FlatList
+        ref={listRef}
         data={posts}
         keyExtractor={(p) => p.id}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={{ itemVisiblePercentThreshold: 55 }}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          listRef.current?.scrollToOffset({ offset: index * averageItemLength + 280, animated: true });
+        }}
         contentContainerStyle={{
           padding: space(4),
           paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
@@ -167,6 +199,7 @@ export function HistoryScreen({
               streak={streak}
               daysInApp={stats?.days_in_app ?? 1}
               totalPosts={stats?.total_posts ?? posts.length}
+              onSelectDate={handleSelectDate}
             />
           ) : undefined
         }
@@ -188,6 +221,13 @@ export function HistoryScreen({
             onOpenComments={() => setActiveCommentPost(item)}
           />
         )}
+      />
+
+      <MonthlyRecapModal
+        visible={recapOpen}
+        posts={posts}
+        streak={streak}
+        onClose={() => setRecapOpen(false)}
       />
 
       <CommentsSheet

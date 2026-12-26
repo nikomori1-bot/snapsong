@@ -1,11 +1,16 @@
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
 import { spotifySearchUrl } from '../lib/itunes';
 import { useTheme } from '../lib/theme';
 import { GlassView } from './GlassView';
 import { radius, space } from '../theme';
+
+const RING_SIZE = 44;
+const RING_STROKE = 2.5;
+const RING_R = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRC = 2 * Math.PI * RING_R;
 
 export function SongRow({
   playKey,
@@ -28,8 +33,9 @@ export function SongRow({
   overMedia?: boolean;
 }) {
   const { colors } = useTheme();
-  const { current, toggle } = useAudio();
+  const { current, progress, toggle } = useAudio();
   const playing = current === playKey;
+  const ringOffset = RING_CIRC * (1 - (playing ? progress : 0));
 
   const titleColor = overMedia ? '#FFFFFF' : playing ? colors.accent : colors.text;
   const artistColor = overMedia ? 'rgba(255,255,255,0.78)' : colors.textDim;
@@ -83,17 +89,43 @@ export function SongRow({
           {artistName}
         </Text>
       </View>
-      <View style={[styles.playBtn, { backgroundColor: playBg }]}>
+      <View style={styles.playBtnWrap}>
         {playing ? (
-          <Svg width={14} height={14} viewBox="0 0 14 14">
-            <Rect x={2.5} y={2} width={3} height={10} rx={1} fill={playGlyph} />
-            <Rect x={8.5} y={2} width={3} height={10} rx={1} fill={playGlyph} />
+          <Svg width={RING_SIZE} height={RING_SIZE} style={styles.ringSvg}>
+            <Circle
+              cx={RING_SIZE / 2}
+              cy={RING_SIZE / 2}
+              r={RING_R}
+              stroke={overMedia ? 'rgba(255,255,255,0.28)' : colors.borderStrong}
+              strokeWidth={RING_STROKE}
+              fill="none"
+            />
+            <Circle
+              cx={RING_SIZE / 2}
+              cy={RING_SIZE / 2}
+              r={RING_R}
+              stroke={overMedia ? '#FFFFFF' : colors.accent}
+              strokeWidth={RING_STROKE}
+              fill="none"
+              strokeLinecap="round"
+              strokeDasharray={`${RING_CIRC} ${RING_CIRC}`}
+              strokeDashoffset={ringOffset}
+              transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+            />
           </Svg>
-        ) : (
-          <Svg width={14} height={14} viewBox="0 0 14 14">
-            <Path d="M4 2.2 L12 7 L4 11.8 Z" fill={playGlyph} />
-          </Svg>
-        )}
+        ) : null}
+        <View style={[styles.playBtn, { backgroundColor: playBg }]}>
+          {playing ? (
+            <Svg width={13} height={13} viewBox="0 0 14 14">
+              <Rect x={2.5} y={2} width={3} height={10} rx={1} fill={playGlyph} />
+              <Rect x={8.5} y={2} width={3} height={10} rx={1} fill={playGlyph} />
+            </Svg>
+          ) : (
+            <Svg width={14} height={14} viewBox="0 0 14 14">
+              <Path d="M4 2.2 L12 7 L4 11.8 Z" fill={playGlyph} />
+            </Svg>
+          )}
+        </View>
       </View>
     </Pressable>
   );
@@ -186,10 +218,21 @@ const styles = StyleSheet.create({
   },
   track: { fontSize: 15, fontWeight: '600', letterSpacing: -0.2 },
   artist: { fontSize: 13, marginTop: 2 },
+  playBtnWrap: {
+    width: RING_SIZE,
+    height: RING_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringSvg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
   playBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },

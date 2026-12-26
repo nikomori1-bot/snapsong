@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   FlatList,
   Pressable,
   StyleSheet,
@@ -79,6 +80,54 @@ function FeedSlide({
   const { colors } = useTheme();
   const slideTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const lastTapRef = useRef(0);
+  const singleTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heartScale = useRef(new Animated.Value(0)).current;
+  const heartOpacity = useRef(new Animated.Value(0)).current;
+
+  function triggerHeartPop() {
+    heartScale.setValue(0.35);
+    heartOpacity.setValue(1);
+    Animated.sequence([
+      Animated.spring(heartScale, {
+        toValue: 1.15,
+        friction: 4,
+        tension: 120,
+        useNativeDriver: true,
+      }),
+      Animated.parallel([
+        Animated.timing(heartOpacity, {
+          toValue: 0,
+          duration: 320,
+          useNativeDriver: true,
+        }),
+        Animated.timing(heartScale, {
+          toValue: 1.35,
+          duration: 320,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+  }
+
+  function handlePhotoPress() {
+    const now = Date.now();
+    if (now - lastTapRef.current < 260) {
+      if (singleTapTimer.current) {
+        clearTimeout(singleTapTimer.current);
+        singleTapTimer.current = null;
+      }
+      lastTapRef.current = 0;
+      triggerHeartPop();
+      if (!liked) onToggleLike();
+      return;
+    }
+    lastTapRef.current = now;
+    singleTapTimer.current = setTimeout(() => {
+      singleTapTimer.current = null;
+      onOpenPhoto();
+    }, 260);
+  }
 
   const onAccent = colors.accentText;
 
@@ -95,9 +144,9 @@ function FeedSlide({
         {item.photoUrl ? (
           <Pressable
             style={StyleSheet.absoluteFill}
-            onPress={onOpenPhoto}
+            onPress={handlePhotoPress}
             accessibilityRole="button"
-            accessibilityLabel="Open photo"
+            accessibilityLabel="Open photo or double-tap to like"
           >
             <Image
               source={{ uri: item.photoUrl, cacheKey: item.photo_path }}
@@ -110,6 +159,23 @@ function FeedSlide({
             />
           </Pressable>
         ) : null}
+
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.heartPopWrap,
+            { opacity: heartOpacity, transform: [{ scale: heartScale }] },
+          ]}
+        >
+          <Svg width={92} height={92} viewBox="0 0 24 24" fill="none">
+            <Path
+              d="M12 20.5S4 15.2 4 9.5A4.6 4.6 0 0 1 8.6 5c1.5 0 2.7.7 3.4 1.9A3.9 3.9 0 0 1 15.4 5 4.6 4.6 0 0 1 20 9.5c0 5.7-8 11-8 11Z"
+              fill="#FF375F"
+              stroke="#FFFFFF"
+              strokeWidth={1.2}
+            />
+          </Svg>
+        </Animated.View>
 
         <View pointerEvents="none" style={styles.topScrim}>
           <Svg width="100%" height={140} viewBox="0 0 100 140" preserveAspectRatio="none">
@@ -574,6 +640,15 @@ export function FeedScreen({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   loader: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heartPopWrap: {
     position: 'absolute',
     top: 0,
     right: 0,

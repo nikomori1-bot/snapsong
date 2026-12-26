@@ -23,6 +23,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { Session } from '@supabase/supabase-js';
 import { AudioProvider, useAudio } from './src/lib/audio';
+import { fetchDmSummaries } from './src/lib/dmState';
 import { registerPushToken, scheduleReminders, setupNotifications } from './src/lib/notifications';
 import { checkForUpdate, type LatestRelease } from './src/lib/updates';
 import { supabase, withPhotoUrls, type Post, type Profile } from './src/lib/supabase';
@@ -142,6 +143,7 @@ function Main({ userId }: { userId: string }) {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [update, setUpdate] = useState<LatestRelease | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [hasUnreadDms, setHasUnreadDms] = useState(false);
 
   useEffect(() => {
     const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -176,6 +178,7 @@ function Main({ userId }: { userId: string }) {
     loadMe();
     loadToday();
     checkForUpdate().then(setUpdate);
+    fetchDmSummaries(userId).then((r) => setHasUnreadDms(r.unreadIds.size > 0));
     setupNotifications().then((ok) => {
       if (ok) registerPushToken(userId);
     });
@@ -184,6 +187,7 @@ function Main({ userId }: { userId: string }) {
         checkForUpdate().then((u) => {
           if (u) setUpdate(u);
         });
+        fetchDmSummaries(userId).then((r) => setHasUnreadDms(r.unreadIds.size > 0));
       }
     });
     return () => sub.remove();
@@ -357,6 +361,7 @@ function Main({ userId }: { userId: string }) {
                 me={me}
                 refreshKey={refreshKey}
                 onOpenSettings={() => setSettingsOpen(true)}
+                onUnreadChange={setHasUnreadDms}
                 onSignOut={signOut}
               />
             </View>
@@ -397,6 +402,7 @@ function Main({ userId }: { userId: string }) {
                 {TABS.map((t) => {
                   const selected = t.key === tab;
                   const needsPost = t.key === 'post' && !postedToday;
+                  const showUnread = t.key === 'friends' && hasUnreadDms;
                   const tint = selected
                     ? overMedia
                       ? '#FFFFFF'
@@ -417,11 +423,14 @@ function Main({ userId }: { userId: string }) {
                       ]}
                       accessibilityRole="tab"
                       accessibilityState={{ selected }}
-                      accessibilityLabel={needsPost ? 'Post, not posted today' : t.label}
+                      accessibilityLabel={
+                        needsPost ? 'Post, not posted today' : showUnread ? 'Friends, unread messages' : t.label
+                      }
                     >
                       <View style={styles.iconWrap}>
                         <TabIcon tab={t.key} color={tint} />
                         {needsPost ? <View style={[styles.badgeDot, { backgroundColor: colors.danger }]} /> : null}
+                        {showUnread ? <View style={[styles.badgeDot, { backgroundColor: colors.accent }]} /> : null}
                       </View>
                       <Text style={[styles.tabLabel, { color: tint }]}>{t.label}</Text>
                     </Pressable>

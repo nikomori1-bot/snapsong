@@ -15,8 +15,12 @@ import {
 import QRCode from 'react-native-qrcode-svg';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { errorMessage, supabase, type Profile } from '../lib/supabase';
+import Svg, { Path } from 'react-native-svg';
+import { fetchDmSummaries, type DmSummary } from '../lib/dmState';
+import { israelDate } from '../lib/israelTime';
+import { errorMessage, fetchProfileStats, supabase, type Profile } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
+import { DirectMessageSheet, SendIcon } from '../components/DirectMessageSheet';
 import { AccessCardIcon, FriendHistorySheet } from '../components/FriendHistorySheet';
 import { SettingsGearButton } from '../components/SettingsSheet';
 import { Avatar, Button } from '../components/ui';
@@ -43,12 +47,14 @@ export function FriendsScreen({
   me,
   refreshKey,
   onOpenSettings,
+  onUnreadChange,
   onSignOut,
 }: {
   active: boolean;
   me: Profile;
   refreshKey: number;
   onOpenSettings: () => void;
+  onUnreadChange?: (hasUnread: boolean) => void;
   onSignOut: () => void;
 }) {
   const { colors } = useTheme();
@@ -56,6 +62,12 @@ export function FriendsScreen({
   const [friends, setFriends] = useState<Profile[]>([]);
   const [givenCardIds, setGivenCardIds] = useState<Set<string>>(new Set());
   const [receivedCardIds, setReceivedCardIds] = useState<Set<string>>(new Set());
+  const [postedTodayIds, setPostedTodayIds] = useState<Set<string>>(new Set());
+  const [friendStreaks, setFriendStreaks] = useState<Record<string, number>>({});
+  const [unreadIds, setUnreadIds] = useState<Set<string>>(new Set());
+  const [latestDms, setLatestDms] = useState<Record<string, DmSummary>>({});
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [dmFriend, setDmFriend] = useState<Profile | null>(null);
   const [selectedFriend, setSelectedFriend] = useState<Profile | null>(null);
   const [code, setCode] = useState('');
   const [focused, setFocused] = useState(false);
@@ -66,21 +78,22 @@ export function FriendsScreen({
   const scannedOnce = useRef(false);
 
   const load = useCallback(async () => {
-    const [fRes, cRes] = await Promise.all([
+    const today = israelDate();
+    const [fRes, cRes, pRes, dmRes] = await Promise.all([
       supabase
         .from('friendships')
         .select('friend:profiles!friendships_friend_id_fkey(id, display_name, avatar_url, friend_code)')
         .eq('user_id', me.id)
         .order('created_at', { ascending: false }),
-      supabase
-        .from('access_cards')
-        .select('owner_id, viewer_id'),
+      supabase.from('access_cards').select('owner_id, viewer_id'),
+      supabase.from('posts').select('user_id').eq('post_date', today),
+      fetchDmSummaries(me.id),
     ]);
-    setFriends(
-      ((fRes.data ?? []) as unknown as { friend: Profile | null }[])
-        .map((r) => r.friend)
-        .filter((f): f is Profile => !!f),
-    );
+    const list = ((fRes.data ?? []) as unknown as { friend: Profile | null }[])
+      .map((r) => r.friend)
+      .filter((f): f is Profile => !!f);
+    setFriends(list);
+
     const given = new Set<string>();
     const received = new Set<string>();
     for (const row of (cRes.data ?? []) as { owner_id: string; viewer_id: string }[]) {
@@ -89,7 +102,25 @@ export function FriendsScreen({
     }
     setGivenCardIds(given);
     setReceivedCardIds(received);
-  }, [me.id]);
+
+    setPostedTodayIds(new Set(((pRes.data ?? []) as { user_id: string }[]).map((r) => r.user_id)));
+    setUnreadIds(dmRes.unreadIds);
+    setLatestDms(dmRes.latestByFriend);
+    onUnreadChange?.(dmRes.unreadIds.size > 0);
+
+    // Fetch streaks for all friends in parallel (non-blocking)
+    if (list.length > 0) {
+      Promise.all(
+        list.map(async (f) => [f.id, (await fetchProfileStats(f.id))?.current_streak ?? 0] as const),
+      )
+        .then((entries) => {
+          const map: Record<string, number> = {};
+          for (const [id, s] of entries) map[id] = s;
+          setFriendStreaks(map);
+        })
+        .catch(() => {});
+    }
+  }, [me.id, onUnreadChange]);
 
   async function toggleAccessCard(friend: Profile) {
     setMessage(null);
@@ -190,7 +221,25 @@ export function FriendsScreen({
           <View>
             <View style={styles.topRow}>
               <Text style={[styles.title, { color: colors.text }]}>Friends</Text>
-              <SettingsGearButton onPress={onOpenSettings} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
+                <Pressable
+                  onPress={() => setInboxOpen(true)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={unreadIds.size > 0 ? 'Messages, unread' : 'Messages'}
+                  style={({ pressed }) => [
+                    styles.inboxBtn,
+                    { backgroundColor: colors.surfaceHigh, borderColor: colors.borderStrong },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <SendIcon color={colors.text} size={17} />
+                  {unreadIds.size > 0 ? (
+                    <View style={[styles.unreadDotTop, { backgroundColor: colors.accent }]} />
+                  ) : null}
+                </Pressable>
+                <SettingsGearButton onPress={onOpenSettings} />
+              </View>
             </View>
 
             <View style={[styles.card, { backgroundColor: colors.surfaceInk, borderColor: colors.border }]}>
@@ -285,19 +334,45 @@ export function FriendsScreen({
         renderItem={({ item }) => {
           const gaveCard = givenCardIds.has(item.id);
           const hasTheirCard = receivedCardIds.has(item.id);
+          const postedToday = postedTodayIds.has(item.id);
+          const streak = friendStreaks[item.id] ?? 0;
+          const hasUnread = unreadIds.has(item.id);
           return (
             <Pressable
               onPress={() => setSelectedFriend(item)}
               onLongPress={() => confirmRemove(item)}
               style={({ pressed }) => [styles.friend, pressed && { opacity: 0.72 }]}
             >
-              <Avatar url={item.avatar_url} name={item.display_name} size={42} />
+              <View style={{ position: 'relative' }}>
+                <Avatar url={item.avatar_url} name={item.display_name} size={42} />
+                {hasUnread ? (
+                  <View style={[styles.rowUnreadDot, { backgroundColor: colors.accent, borderColor: colors.bg }]} />
+                ) : null}
+              </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
-                  {item.display_name}
-                </Text>
-                <Text style={{ color: hasTheirCard ? colors.accent : colors.textDim, fontSize: 12, marginTop: 1 }}>
-                  {hasTheirCard ? 'Tap to view history' : 'Hold to remove'}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>
+                    {item.display_name}
+                  </Text>
+                  {streak > 0 ? (
+                    <View style={[styles.miniBadge, { backgroundColor: colors.accentSoft }]}>
+                      <Svg width={10} height={10} viewBox="0 0 24 24" fill="none">
+                        <Path
+                          d="M12 2.5c.8 3.2 4.5 5.4 4.5 9.8a4.5 4.5 0 1 1-9 0c0-1.6.6-2.9 1.6-4.1-.2 1.3.4 2.2 1.3 2.7-.2-2.9.6-6.2 1.6-8.4Z"
+                          fill={colors.accent}
+                        />
+                      </Svg>
+                      <Text style={{ color: colors.accent, fontSize: 10, fontWeight: '700' }}>{streak}</Text>
+                    </View>
+                  ) : null}
+                  {postedToday ? (
+                    <View style={[styles.miniBadge, { backgroundColor: colors.surfaceHigh }]}>
+                      <Text style={{ color: colors.text, fontSize: 10, fontWeight: '700' }}>Today</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={{ color: hasUnread ? colors.accent : hasTheirCard ? colors.accent : colors.textDim, fontSize: 12, marginTop: 1 }}>
+                  {hasUnread ? 'New message · Tap to open' : hasTheirCard ? 'Tap to view history' : 'Tap to view profile'}
                 </Text>
               </View>
               <Pressable
@@ -337,8 +412,101 @@ export function FriendsScreen({
         gaveCard={selectedFriend ? givenCardIds.has(selectedFriend.id) : false}
         hasCardFromThem={selectedFriend ? receivedCardIds.has(selectedFriend.id) : false}
         onToggleCard={toggleAccessCard}
-        onClose={() => setSelectedFriend(null)}
+        onClose={() => {
+          setSelectedFriend(null);
+          load();
+        }}
       />
+
+      <DirectMessageSheet
+        visible={!!dmFriend}
+        friend={dmFriend}
+        currentUserId={me.id}
+        onClose={() => {
+          setDmFriend(null);
+          load();
+        }}
+      />
+
+      <Modal
+        visible={inboxOpen}
+        animationType="slide"
+        transparent
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={() => setInboxOpen(false)}
+      >
+        <View style={styles.inboxBackdrop}>
+          <Pressable style={{ flex: 1 }} onPress={() => setInboxOpen(false)} />
+          <View
+            style={[
+              styles.inboxSheet,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.borderStrong,
+                paddingBottom: Math.max(insets.bottom, space(4)),
+              },
+            ]}
+          >
+            <View style={[styles.inboxHandle, { backgroundColor: colors.borderStrong }]} />
+            <View style={[styles.inboxHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.inboxTitle, { color: colors.text }]}>Messages</Text>
+              <Pressable onPress={() => setInboxOpen(false)} hitSlop={10}>
+                <Text style={{ color: colors.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>
+              </Pressable>
+            </View>
+            <FlatList
+              data={[...friends].sort((a, b) => {
+                const ta = latestDms[a.id]?.created_at ?? '';
+                const tb = latestDms[b.id]?.created_at ?? '';
+                return tb.localeCompare(ta);
+              })}
+              keyExtractor={(f) => f.id}
+              contentContainerStyle={{ paddingVertical: space(2) }}
+              ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: colors.border }]} />}
+              ListEmptyComponent={
+                <View style={{ padding: space(6), alignItems: 'center' }}>
+                  <Text style={{ color: colors.textDim, fontSize: 13 }}>Add a friend to start messaging.</Text>
+                </View>
+              }
+              renderItem={({ item }) => {
+                const summary = latestDms[item.id];
+                const isUnread = unreadIds.has(item.id);
+                return (
+                  <Pressable
+                    onPress={() => {
+                      setInboxOpen(false);
+                      setDmFriend(item);
+                    }}
+                    style={({ pressed }) => [styles.friend, pressed && { opacity: 0.72 }]}
+                  >
+                    <Avatar url={item.avatar_url} name={item.display_name} size={42} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.text, fontSize: 15, fontWeight: isUnread ? '700' : '600' }} numberOfLines={1}>
+                        {item.display_name}
+                      </Text>
+                      <Text
+                        style={{
+                          color: isUnread ? colors.text : colors.textDim,
+                          fontSize: 13,
+                          fontWeight: isUnread ? '600' : '400',
+                          marginTop: 1,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {summary ? `${summary.fromMe ? 'You: ' : ''}${summary.body}` : 'Tap to start a conversation'}
+                      </Text>
+                    </View>
+                    {isUnread ? (
+                      <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: colors.accent }} />
+                    ) : null}
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={scanning} animationType="slide" onRequestClose={() => setScanning(false)}>
         <View style={{ flex: 1, backgroundColor: '#000' }}>
@@ -426,4 +594,71 @@ const styles = StyleSheet.create({
     gap: space(1),
   },
   scanFooter: { position: 'absolute', left: space(6), right: space(6), bottom: 0 },
+  inboxBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  unreadDotTop: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  rowUnreadDot: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    borderWidth: 2,
+  },
+  miniBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  inboxBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.58)',
+    justifyContent: 'flex-end',
+  },
+  inboxSheet: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    maxHeight: '78%',
+    minHeight: '42%',
+    paddingHorizontal: space(4),
+  },
+  inboxHandle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    marginTop: space(2),
+    marginBottom: space(2),
+  },
+  inboxHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: space(3),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  inboxTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
 });

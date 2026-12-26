@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { markThreadRead } from '../lib/dmState';
 import { errorMessage, supabase, type Post, type Profile } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { Avatar } from './ui';
@@ -87,6 +88,7 @@ export function DirectMessageSheet({
       if (qErr) throw qErr;
       setMessages((data ?? []) as DirectMessage[]);
       setError(null);
+      markThreadRead(friend.id);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
