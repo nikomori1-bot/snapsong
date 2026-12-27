@@ -5,6 +5,8 @@ import {
   Animated,
   FlatList,
   Pressable,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -499,6 +501,7 @@ export function FeedScreen({
   onGoPost,
   onGoFriends,
   onFriendAdded,
+  onRefresh,
 }: {
   active: boolean;
   userId: string;
@@ -507,6 +510,7 @@ export function FeedScreen({
   onGoPost: () => void;
   onGoFriends: () => void;
   onFriendAdded?: () => void;
+  onRefresh?: () => Promise<void>;
 }) {
   const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -524,6 +528,7 @@ export function FeedScreen({
   const [activeFriend, setActiveFriend] = useState<Profile | null>(null);
   const [dmTarget, setDmTarget] = useState<{ friend: Profile; post: PostWithAuthor } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [visibleDayIndex, setVisibleDayIndex] = useState(0);
   const [visiblePostByDay, setVisiblePostByDay] = useState<Record<string, number>>({});
@@ -588,6 +593,15 @@ export function FeedScreen({
       setLoading(false);
     }
   }, [userId]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([load(), onRefresh?.()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load, onRefresh]);
 
   useEffect(() => {
     if (active) load();
@@ -691,15 +705,21 @@ export function FeedScreen({
 
   if (dayGroups.length === 0) {
     return (
-      <View
-        style={[
-          styles.screen,
-          {
-            paddingTop: insets.top,
-            paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
-            backgroundColor: colors.bg,
-          },
-        ]}
+      <ScrollView
+        style={[styles.screen, { backgroundColor: colors.bg }]}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+          />
+        }
       >
         <Empty
           title="No posts yet today"
@@ -707,9 +727,9 @@ export function FeedScreen({
         >
           {!postedToday ? <Button label="Post yours" onPress={onGoPost} /> : null}
           <Button label="Add friends" onPress={onGoFriends} variant="secondary" style={{ marginTop: space(3) }} />
-          <Button label="Refresh" onPress={load} variant="ghost" style={{ marginTop: space(1) }} />
+          <Button label="Refresh" onPress={handleRefresh} variant="ghost" style={{ marginTop: space(1) }} />
         </Empty>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -734,6 +754,14 @@ export function FeedScreen({
         maxToRenderPerBatch={2}
         onViewableItemsChanged={onViewableDays}
         viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#FFFFFF"
+            colors={[colors.accent]}
+          />
+        }
         getItemLayout={(_, index) => ({
           length: pageSize.height,
           offset: pageSize.height * index,

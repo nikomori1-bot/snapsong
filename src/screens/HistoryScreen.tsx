@@ -32,11 +32,13 @@ export function HistoryScreen({
   userId,
   refreshKey,
   onFriendAdded,
+  onRefresh,
 }: {
   active: boolean;
   userId: string;
   refreshKey: number;
   onFriendAdded?: () => void;
+  onRefresh?: () => Promise<void>;
 }) {
   const { colors } = useTheme();
   const { play, stop } = useAudio();
@@ -51,6 +53,7 @@ export function HistoryScreen({
   const [recapOpen, setRecapOpen] = useState(false);
   const [visibleIndex, setVisibleIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -191,7 +194,21 @@ export function HistoryScreen({
           gap: space(5),
           flexGrow: 1,
         }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.accent} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              try {
+                await Promise.all([load(), onRefresh?.()]);
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+          />
+        }
         ListHeaderComponent={
           !loading ? (
             <StreakCalendarCard

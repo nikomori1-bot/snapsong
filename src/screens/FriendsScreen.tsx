@@ -6,6 +6,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   Share,
   StyleSheet,
   Text,
@@ -58,6 +59,7 @@ export function FriendsScreen({
   onOpenSettings,
   onUnreadChange,
   onRequestsChange,
+  onRefresh,
   onSignOut,
 }: {
   active: boolean;
@@ -66,11 +68,13 @@ export function FriendsScreen({
   onOpenSettings: () => void;
   onUnreadChange?: (hasUnread: boolean) => void;
   onRequestsChange?: (count: number) => void;
+  onRefresh?: () => Promise<void>;
   onSignOut: () => void;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [friends, setFriends] = useState<Profile[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
   const [incoming, setIncoming] = useState<FriendRequestRow[]>([]);
   const [outgoing, setOutgoing] = useState<FriendRequestRow[]>([]);
   const [requestBusyId, setRequestBusyId] = useState<string | null>(null);
@@ -259,6 +263,15 @@ export function FriendsScreen({
     ]);
   }
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([load(), onRefresh?.()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load, onRefresh]);
+
   const link = FRIEND_LINK_PREFIX + me.friend_code;
 
   return (
@@ -271,6 +284,14 @@ export function FriendsScreen({
         keyExtractor={(f) => f.id}
         contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: insets.bottom + TAB_BAR_CLEARANCE }}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+          />
+        }
         ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: colors.border }]} />}
         ListHeaderComponent={
           <View>

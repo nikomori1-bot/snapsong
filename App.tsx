@@ -175,6 +175,19 @@ function Main({ userId }: { userId: string }) {
     scheduleReminders(!!post).catch(() => {});
   }, [userId]);
 
+  const refreshApp = useCallback(async () => {
+    await Promise.all([
+      loadMe(),
+      loadToday(),
+      checkForUpdate().then((u) => {
+        if (u) setUpdate(u);
+      }),
+      fetchDmSummaries(userId).then((r) => setHasUnreadDms(r.unreadIds.size > 0)),
+      fetchIncomingRequestCount(userId).then(setPendingReqCount).catch(() => {}),
+    ]);
+    setRefreshKey((k) => k + 1);
+  }, [loadMe, loadToday, userId]);
+
   useEffect(() => {
     loadMe();
     loadToday();
@@ -302,6 +315,7 @@ function Main({ userId }: { userId: string }) {
                 onGoPost={() => go('post')}
                 onGoFriends={() => go('friends')}
                 onFriendAdded={() => setRefreshKey((k) => k + 1)}
+                onRefresh={refreshApp}
               />
             </View>
 
@@ -355,6 +369,7 @@ function Main({ userId }: { userId: string }) {
                 userId={userId}
                 refreshKey={refreshKey}
                 onFriendAdded={() => setRefreshKey((k) => k + 1)}
+                onRefresh={refreshApp}
               />
             </View>
 
@@ -374,6 +389,7 @@ function Main({ userId }: { userId: string }) {
                 onOpenSettings={() => setSettingsOpen(true)}
                 onUnreadChange={setHasUnreadDms}
                 onRequestsChange={setPendingReqCount}
+                onRefresh={refreshApp}
                 onSignOut={signOut}
               />
             </View>
