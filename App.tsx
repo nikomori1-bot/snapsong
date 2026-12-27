@@ -26,7 +26,7 @@ import { AudioProvider, useAudio } from './src/lib/audio';
 import { fetchDmSummaries } from './src/lib/dmState';
 import { registerPushToken, scheduleReminders, setupNotifications } from './src/lib/notifications';
 import { checkForUpdate, type LatestRelease } from './src/lib/updates';
-import { supabase, withPhotoUrls, type Post, type Profile } from './src/lib/supabase';
+import { fetchIncomingRequestCount, supabase, withPhotoUrls, type Post, type Profile } from './src/lib/supabase';
 import { ThemeProvider, useTheme } from './src/lib/theme';
 import { SignInScreen } from './src/screens/SignInScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
@@ -144,6 +144,7 @@ function Main({ userId }: { userId: string }) {
   const [update, setUpdate] = useState<LatestRelease | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [hasUnreadDms, setHasUnreadDms] = useState(false);
+  const [pendingReqCount, setPendingReqCount] = useState(0);
 
   useEffect(() => {
     const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -179,6 +180,7 @@ function Main({ userId }: { userId: string }) {
     loadToday();
     checkForUpdate().then(setUpdate);
     fetchDmSummaries(userId).then((r) => setHasUnreadDms(r.unreadIds.size > 0));
+    fetchIncomingRequestCount(userId).then(setPendingReqCount).catch(() => {});
     setupNotifications().then((ok) => {
       if (ok) registerPushToken(userId);
     });
@@ -188,6 +190,7 @@ function Main({ userId }: { userId: string }) {
           if (u) setUpdate(u);
         });
         fetchDmSummaries(userId).then((r) => setHasUnreadDms(r.unreadIds.size > 0));
+        fetchIncomingRequestCount(userId).then(setPendingReqCount).catch(() => {});
       }
     });
     return () => sub.remove();
@@ -199,8 +202,14 @@ function Main({ userId }: { userId: string }) {
     const code = parseFriendCode(url);
     if (!code) return;
     addFriendByCode(code)
-      .then((f) => {
-        setBanner(`You and ${f.display_name} are now friends.`);
+      .then((res) => {
+        if (res.status === 'accepted') {
+          setBanner(`You and ${res.profile.display_name} are now friends.`);
+        } else if (res.status === 'already_friends') {
+          setBanner(`You and ${res.profile.display_name} are already friends.`);
+        } else {
+          setBanner(`Friend request sent to ${res.profile.display_name}.`);
+        }
         setRefreshKey((k) => k + 1);
       })
       .catch((e) => setBanner(e?.message ?? "Couldn't add that friend."));
@@ -364,6 +373,7 @@ function Main({ userId }: { userId: string }) {
                 refreshKey={refreshKey}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onUnreadChange={setHasUnreadDms}
+                onRequestsChange={setPendingReqCount}
                 onSignOut={signOut}
               />
             </View>
@@ -404,7 +414,7 @@ function Main({ userId }: { userId: string }) {
                 {TABS.map((t) => {
                   const selected = t.key === tab;
                   const needsPost = t.key === 'post' && !postedToday;
-                  const showUnread = t.key === 'friends' && hasUnreadDms;
+                  const showFriendDot = t.key === 'friends' && (hasUnreadDms || pendingReqCount > 0);
                   const tint = selected
                     ? overMedia
                       ? '#FFFFFF'
@@ -426,13 +436,19 @@ function Main({ userId }: { userId: string }) {
                       accessibilityRole="tab"
                       accessibilityState={{ selected }}
                       accessibilityLabel={
-                        needsPost ? 'Post, not posted today' : showUnread ? 'Friends, unread messages' : t.label
+                        needsPost
+                          ? 'Post, not posted today'
+                          : t.key === 'friends' && pendingReqCount > 0
+                            ? `Friends, ${pendingReqCount} friend request${pendingReqCount === 1 ? '' : 's'}`
+                            : t.key === 'friends' && hasUnreadDms
+                              ? 'Friends, unread messages'
+                              : t.label
                       }
                     >
                       <View style={styles.iconWrap}>
                         <TabIcon tab={t.key} color={tint} />
                         {needsPost ? <View style={[styles.badgeDot, { backgroundColor: colors.danger }]} /> : null}
-                        {showUnread ? <View style={[styles.badgeDot, { backgroundColor: colors.accent }]} /> : null}
+                        {showFriendDot ? <View style={[styles.badgeDot, { backgroundColor: colors.accent }]} /> : null}
                       </View>
                       <Text style={[styles.tabLabel, { color: tint }]}>{t.label}</Text>
                     </Pressable>

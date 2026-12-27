@@ -95,10 +95,106 @@ export async function withPhotoUrls<T extends Post>(posts: T[]): Promise<(T & { 
   return posts.map((p) => ({ ...p, photoUrl: signedUrlCache.get(p.photo_path)?.url }));
 }
 
-export async function addFriendById(targetId: string): Promise<Profile> {
-  const { data, error } = await supabase.rpc('add_friend_by_id', { target_id: targetId });
+export type FriendRequestStatus = 'requested' | 'accepted' | 'already_friends';
+
+export type FriendRequestResult = {
+  status: FriendRequestStatus;
+  profile: Profile;
+};
+
+export type FriendRequestRow = {
+  id: string;
+  sender_id: string;
+  receiver_id: string;
+  created_at: string;
+  profile: Profile;
+};
+
+export async function sendFriendRequestByCode(code: string): Promise<FriendRequestResult> {
+  const { data, error } = await supabase.rpc('send_friend_request', { code });
+  if (error) throw error;
+  return data as FriendRequestResult;
+}
+
+export async function sendFriendRequestById(targetId: string): Promise<FriendRequestResult> {
+  const { data, error } = await supabase.rpc('send_friend_request_by_id', { target_id: targetId });
+  if (error) throw error;
+  return data as FriendRequestResult;
+}
+
+export async function acceptFriendRequest(requestId: string): Promise<Profile> {
+  const { data, error } = await supabase.rpc('accept_friend_request', { request_id: requestId });
   if (error) throw error;
   return data as Profile;
+}
+
+export async function declineFriendRequest(requestId: string): Promise<void> {
+  const { error } = await supabase.rpc('decline_friend_request', { request_id: requestId });
+  if (error) throw error;
+}
+
+export async function fetchFriendRequests(
+  userId: string,
+): Promise<{ incoming: FriendRequestRow[]; outgoing: FriendRequestRow[] }> {
+  const [inRes, outRes] = await Promise.all([
+    supabase
+      .from('friend_requests')
+      .select('id, sender_id, receiver_id, created_at, sender:profiles!friend_requests_sender_id_fkey(id, display_name, avatar_url, friend_code)')
+      .eq('receiver_id', userId)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('friend_requests')
+      .select('id, sender_id, receiver_id, created_at, receiver:profiles!friend_requests_receiver_id_fkey(id, display_name, avatar_url, friend_code)')
+      .eq('sender_id', userId)
+      .order('created_at', { ascending: false }),
+  ]);
+
+  const incoming: FriendRequestRow[] = ((inRes.data ?? []) as unknown as {
+    id: string;
+    sender_id: string;
+    receiver_id: string;
+    created_at: string;
+    sender: Profile | null;
+  }[])
+    .filter((r) => !!r.sender)
+    .map((r) => ({
+      id: r.id,
+      sender_id: r.sender_id,
+      receiver_id: r.receiver_id,
+      created_at: r.created_at,
+      profile: r.sender!,
+    }));
+
+  const outgoing: FriendRequestRow[] = ((outRes.data ?? []) as unknown as {
+    id: string;
+    sender_id: string;
+    receiver_id: string;
+    created_at: string;
+    receiver: Profile | null;
+  }[])
+    .filter((r) => !!r.receiver)
+    .map((r) => ({
+      id: r.id,
+      sender_id: r.sender_id,
+      receiver_id: r.receiver_id,
+      created_at: r.created_at,
+      profile: r.receiver!,
+    }));
+
+  return { incoming, outgoing };
+}
+
+export async function fetchIncomingRequestCount(userId: string): Promise<number> {
+  const { count } = await supabase
+    .from('friend_requests')
+    .select('id', { count: 'exact', head: true })
+    .eq('receiver_id', userId);
+  return count ?? 0;
+}
+
+export async function addFriendById(targetId: string): Promise<Profile> {
+  const res = await sendFriendRequestById(targetId);
+  return res.profile;
 }
 
 export async function fetchPostLikes(

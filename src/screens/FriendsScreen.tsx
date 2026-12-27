@@ -18,7 +18,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { fetchDmSummaries, type DmSummary } from '../lib/dmState';
 import { israelDate } from '../lib/israelTime';
-import { errorMessage, fetchProfileStats, supabase, type Profile } from '../lib/supabase';
+import {
+  acceptFriendRequest,
+  declineFriendRequest,
+  errorMessage,
+  fetchFriendRequests,
+  fetchProfileStats,
+  sendFriendRequestByCode,
+  supabase,
+  type FriendRequestResult,
+  type FriendRequestRow,
+  type Profile,
+} from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { DirectMessageSheet, SendIcon } from '../components/DirectMessageSheet';
 import { AccessCardIcon, FriendHistorySheet } from '../components/FriendHistorySheet';
@@ -36,10 +47,8 @@ export function parseFriendCode(input: string): string | null {
   return code.length >= 6 && code.length <= 12 ? code : null;
 }
 
-export async function addFriendByCode(code: string): Promise<Profile> {
-  const { data, error } = await supabase.rpc('add_friend', { code });
-  if (error) throw error;
-  return data as Profile;
+export async function addFriendByCode(code: string): Promise<FriendRequestResult> {
+  return sendFriendRequestByCode(code);
 }
 
 export function FriendsScreen({
@@ -48,6 +57,7 @@ export function FriendsScreen({
   refreshKey,
   onOpenSettings,
   onUnreadChange,
+  onRequestsChange,
   onSignOut,
 }: {
   active: boolean;
@@ -55,11 +65,15 @@ export function FriendsScreen({
   refreshKey: number;
   onOpenSettings: () => void;
   onUnreadChange?: (hasUnread: boolean) => void;
+  onRequestsChange?: (count: number) => void;
   onSignOut: () => void;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [friends, setFriends] = useState<Profile[]>([]);
+  const [incoming, setIncoming] = useState<FriendRequestRow[]>([]);
+  const [outgoing, setOutgoing] = useState<FriendRequestRow[]>([]);
+  const [requestBusyId, setRequestBusyId] = useState<string | null>(null);
   const [givenCardIds, setGivenCardIds] = useState<Set<string>>(new Set());
   const [receivedCardIds, setReceivedCardIds] = useState<Set<string>>(new Set());
   const [postedTodayIds, setPostedTodayIds] = useState<Set<string>>(new Set());
@@ -79,7 +93,7 @@ export function FriendsScreen({
 
   const load = useCallback(async () => {
     const today = israelDate();
-    const [fRes, cRes, pRes, dmRes] = await Promise.all([
+    const [fRes, cRes, pRes, dmRes, reqRes] = await Promise.all([
       supabase
         .from('friendships')
         .select('friend:profiles!friendships_friend_id_fkey(id, display_name, avatar_url, friend_code)')
@@ -88,11 +102,15 @@ export function FriendsScreen({
       supabase.from('access_cards').select('owner_id, viewer_id'),
       supabase.from('posts').select('user_id').eq('post_date', today),
       fetchDmSummaries(me.id),
+      fetchFriendRequests(me.id),
     ]);
     const list = ((fRes.data ?? []) as unknown as { friend: Profile | null }[])
       .map((r) => r.friend)
       .filter((f): f is Profile => !!f);
     setFriends(list);
+    setIncoming(reqRes.incoming);
+    setOutgoing(reqRes.outgoing);
+    onRequestsChange?.(reqRes.incoming.length);
 
     const given = new Set<string>();
     const received = new Set<string>();
@@ -120,7 +138,7 @@ export function FriendsScreen({
         })
         .catch(() => {});
     }
-  }, [me.id, onUnreadChange]);
+  }, [me.id, onUnreadChange, onRequestsChange]);
 
   async function toggleAccessCard(friend: Profile) {
     setMessage(null);
@@ -167,14 +185,51 @@ export function FriendsScreen({
     setBusy(true);
     setMessage(null);
     try {
-      const friend = await addFriendByCode(parsed);
-      setMessage({ text: `You and ${friend.display_name} are now friends.`, ok: true });
+      const res = await addFriendByCode(parsed);
+      if (res.status === 'accepted') {
+        setMessage({ text: `You and ${res.profile.display_name} are now friends.`, ok: true });
+      } else if (res.status === 'already_friends') {
+        setMessage({ text: `You and ${res.profile.display_name} are already friends.`, ok: true });
+      } else {
+        setMessage({ text: `Friend request sent to ${res.profile.display_name}.`, ok: true });
+      }
       setCode('');
       load();
     } catch (e) {
       setMessage({ text: errorMessage(e), ok: false });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleAccept(req: FriendRequestRow) {
+    setRequestBusyId(req.id);
+    setMessage(null);
+    try {
+      const friend = await acceptFriendRequest(req.id);
+      setMessage({ text: `You and ${friend.display_name} are now friends.`, ok: true });
+      load();
+    } catch (e) {
+      setMessage({ text: errorMessage(e), ok: false });
+    } finally {
+      setRequestBusyId(null);
+    }
+  }
+
+  async function handleDecline(req: FriendRequestRow, isCancel = false) {
+    setRequestBusyId(req.id);
+    setMessage(null);
+    try {
+      await declineFriendRequest(req.id);
+      setMessage({
+        text: isCancel ? `Cancelled request to ${req.profile.display_name}.` : `Declined request from ${req.profile.display_name}.`,
+        ok: true,
+      });
+      load();
+    } catch (e) {
+      setMessage({ text: errorMessage(e), ok: false });
+    } finally {
+      setRequestBusyId(null);
     }
   }
 
@@ -326,6 +381,64 @@ export function FriendsScreen({
               </View>
             ) : null}
 
+            {incoming.length > 0 ? (
+              <View style={{ marginTop: space(6) }}>
+                <Text style={[styles.heading, { color: colors.text, marginBottom: space(2) }]}>
+                  Friend requests ({incoming.length})
+                </Text>
+                <View style={[styles.requestsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  {incoming.map((req, idx) => {
+                    const isBusy = requestBusyId === req.id;
+                    return (
+                      <View
+                        key={req.id}
+                        style={[
+                          styles.requestRow,
+                          idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+                        ]}
+                      >
+                        <Avatar url={req.profile.avatar_url} name={req.profile.display_name} size={40} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
+                            {req.profile.display_name}
+                          </Text>
+                          <Text style={{ color: colors.textDim, fontSize: 12 }}>
+                            Wants to be friends
+                          </Text>
+                        </View>
+                        <Pressable
+                          disabled={isBusy}
+                          onPress={() => handleAccept(req)}
+                          style={({ pressed }) => [
+                            styles.reqAcceptBtn,
+                            { backgroundColor: colors.accent },
+                            (pressed || isBusy) && { opacity: 0.72 },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Accept friend request from ${req.profile.display_name}`}
+                        >
+                          <Text style={{ color: colors.accentText, fontSize: 12, fontWeight: '700' }}>Accept</Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={isBusy}
+                          onPress={() => handleDecline(req, false)}
+                          style={({ pressed }) => [
+                            styles.reqDeclineBtn,
+                            { backgroundColor: colors.surfaceHigh, borderColor: colors.border },
+                            (pressed || isBusy) && { opacity: 0.72 },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Decline friend request from ${req.profile.display_name}`}
+                        >
+                          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '700' }}>✕</Text>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
             <Text style={[styles.heading, { color: colors.text, marginTop: space(6), marginBottom: space(2) }]}>
               {friends.length ? `Your friends (${friends.length})` : 'No friends added yet'}
             </Text>
@@ -398,9 +511,54 @@ export function FriendsScreen({
           );
         }}
         ListFooterComponent={
-          <View style={[styles.footer, { borderTopColor: colors.border }]}>
-            <Text style={{ color: colors.textDim, fontSize: 13 }}>Signed in as {me.display_name}</Text>
-            <Button label="Sign out" variant="ghost" onPress={onSignOut} />
+          <View>
+            {outgoing.length > 0 ? (
+              <View style={{ marginTop: space(6) }}>
+                <Text style={[styles.heading, { color: colors.text, marginBottom: space(2) }]}>
+                  Sent requests ({outgoing.length})
+                </Text>
+                <View style={[styles.requestsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  {outgoing.map((req, idx) => {
+                    const isBusy = requestBusyId === req.id;
+                    return (
+                      <View
+                        key={req.id}
+                        style={[
+                          styles.requestRow,
+                          idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+                        ]}
+                      >
+                        <Avatar url={req.profile.avatar_url} name={req.profile.display_name} size={38} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }} numberOfLines={1}>
+                            {req.profile.display_name}
+                          </Text>
+                          <Text style={{ color: colors.textDim, fontSize: 12 }}>Pending approval</Text>
+                        </View>
+                        <Pressable
+                          disabled={isBusy}
+                          onPress={() => handleDecline(req, true)}
+                          style={({ pressed }) => [
+                            styles.reqDeclineBtn,
+                            { backgroundColor: colors.surfaceHigh, borderColor: colors.border, paddingHorizontal: 12 },
+                            (pressed || isBusy) && { opacity: 0.72 },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Cancel friend request to ${req.profile.display_name}`}
+                        >
+                          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '600' }}>Cancel</Text>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
+            <View style={[styles.footer, { borderTopColor: colors.border }]}>
+              <Text style={{ color: colors.textDim, fontSize: 13 }}>Signed in as {me.display_name}</Text>
+              <Button label="Sign out" variant="ghost" onPress={onSignOut} />
+            </View>
           </View>
         }
       />
@@ -585,6 +743,35 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  requestsCard: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  requestRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+    paddingHorizontal: space(3),
+    paddingVertical: space(3),
+  },
+  reqAcceptBtn: {
+    borderRadius: radius.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    minHeight: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reqDeclineBtn: {
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    minHeight: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   footer: {
     marginTop: space(8),

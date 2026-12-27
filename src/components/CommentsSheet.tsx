@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import {
-  addFriendById,
+  sendFriendRequestById,
   errorMessage,
   fetchCommentLikes,
   supabase,
@@ -217,11 +217,18 @@ export function CommentsSheet({
     setError(null);
     setNotice(null);
     try {
-      const profile = await addFriendById(target.user_id);
-      setFriendIds((prev) => new Set([...prev, target.user_id]));
-      setNotice(`You and ${profile.display_name} are now friends.`);
+      const res = await sendFriendRequestById(target.user_id);
+      if (res.status === 'accepted') {
+        setFriendIds((prev) => new Set([...prev, target.user_id]));
+        setNotice(`You and ${res.profile.display_name} are now friends.`);
+        onFriendAdded?.();
+      } else if (res.status === 'already_friends') {
+        setFriendIds((prev) => new Set([...prev, target.user_id]));
+        setNotice(`You and ${res.profile.display_name} are already friends.`);
+      } else {
+        setNotice(`Friend request sent to ${res.profile.display_name}.`);
+      }
       setSelectedUser(null);
-      onFriendAdded?.();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
