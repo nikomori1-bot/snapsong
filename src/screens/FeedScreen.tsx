@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,13 +10,15 @@ import {
   View,
   useWindowDimensions,
   type ListViewToken,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
-import { israelDate } from '../lib/israelTime';
+import { formatDay, israelDate, israelHourOn } from '../lib/israelTime';
 import {
   errorMessage,
   fetchCommentCounts,
@@ -38,6 +40,27 @@ import { SongRow } from '../components/SongRow';
 import { Avatar, Button, Empty } from '../components/ui';
 import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
 
+type DayGroup = { date: string; posts: PostWithAuthor[] };
+type SlideEntry =
+  | { id: string; sentinel?: false; post: PostWithAuthor }
+  | { id: string; sentinel: true };
+
+function daysAgoIso(n: number): string {
+  return israelDate(israelHourOn(-n, 12));
+}
+
+function dayLabel(iso: string, todayIso: string): string {
+  if (iso === todayIso) return 'Today';
+  const [ty, tm, td] = todayIso.split('-').map(Number);
+  const [y, m, d] = iso.split('-').map(Number);
+  const diffDays = Math.round(
+    (Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86_400_000,
+  );
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays >= 2 && diffDays <= 6) return `${diffDays} days ago`;
+  return formatDay(iso);
+}
+
 function FeedSlide({
   item,
   width,
@@ -45,6 +68,7 @@ function FeedSlide({
   topInset,
   bottomInset,
   hasProgressBars,
+  dateBadge,
   postedToday,
   isMine,
   isCurrent,
@@ -64,6 +88,7 @@ function FeedSlide({
   topInset: number;
   bottomInset: number;
   hasProgressBars: boolean;
+  dateBadge?: string | null;
   postedToday: boolean;
   isMine: boolean;
   isCurrent: boolean;
@@ -283,6 +308,14 @@ function FeedSlide({
           </View>
         </View>
 
+        {dateBadge ? (
+          <View pointerEvents="none" style={[styles.dateBadgeWrap, { top: topInset + (hasProgressBars ? 66 : 58) }]}>
+            <GlassView borderRadius={radius.pill} overMedia intensity={28}>
+              <Text style={styles.dateBadgeText}>{dateBadge}</Text>
+            </GlassView>
+          </View>
+        ) : null}
+
         <View style={[styles.bottom, { bottom: Math.max(bottomInset, 12) + 74 }]}>
           <SongRow
             playKey={item.id}
@@ -295,6 +328,165 @@ function FeedSlide({
           />
         </View>
       </BlurTargetContextProvider>
+    </View>
+  );
+}
+
+function DayFeedPage({
+  day,
+  todayIso,
+  width,
+  height,
+  topInset,
+  bottomInset,
+  isDayActive,
+  visiblePostIndex,
+  onChangePostIndex,
+  postedToday,
+  userId,
+  commentCounts,
+  likeCounts,
+  likedIds,
+  onToggleLike,
+  onOpenComments,
+  onReplyPrivately,
+  onOpenPhoto,
+  onOpenProfile,
+  onGoPost,
+}: {
+  day: DayGroup;
+  todayIso: string;
+  width: number;
+  height: number;
+  topInset: number;
+  bottomInset: number;
+  isDayActive: boolean;
+  visiblePostIndex: number;
+  onChangePostIndex: (index: number) => void;
+  postedToday: boolean;
+  userId: string;
+  commentCounts: Record<string, number>;
+  likeCounts: Record<string, number>;
+  likedIds: Set<string>;
+  onToggleLike: (postId: string) => void;
+  onOpenComments: (post: PostWithAuthor) => void;
+  onReplyPrivately: (post: PostWithAuthor) => void;
+  onOpenPhoto: (post: PostWithAuthor) => void;
+  onOpenProfile: (post: PostWithAuthor) => void;
+  onGoPost: () => void;
+}) {
+  const { colors } = useTheme();
+  const listRef = useRef<FlatList<SlideEntry>>(null);
+  const jumpingRef = useRef(false);
+
+  const entries: SlideEntry[] = useMemo(
+    () => [
+      ...day.posts.map((post) => ({ id: post.id, post })),
+      { id: `__next_tab__-${day.date}`, sentinel: true },
+    ],
+    [day],
+  );
+
+  const handleMomentumEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (width <= 0) return;
+      const idx = Math.round(e.nativeEvent.contentOffset.x / width);
+      if (idx >= day.posts.length) {
+        if (jumpingRef.current) return;
+        jumpingRef.current = true;
+        onGoPost();
+        // Reset back to the last real post so swiping back to Today lands cleanly on it.
+        const lastIdx = Math.max(0, day.posts.length - 1);
+        setTimeout(() => {
+          listRef.current?.scrollToOffset({ offset: lastIdx * width, animated: false });
+          onChangePostIndex(lastIdx);
+          jumpingRef.current = false;
+        }, 180);
+        return;
+      }
+      onChangePostIndex(Math.max(0, idx));
+    },
+    [width, day.posts.length, onGoPost, onChangePostIndex],
+  );
+
+  const badge = day.date === todayIso ? null : dayLabel(day.date, todayIso);
+
+  return (
+    <View style={{ width, height, backgroundColor: '#000000' }}>
+      <FlatList
+        ref={listRef}
+        data={entries}
+        keyExtractor={(e) => e.id}
+        horizontal
+        pagingEnabled
+        nestedScrollEnabled
+        showsHorizontalScrollIndicator={false}
+        windowSize={3}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        onMomentumScrollEnd={handleMomentumEnd}
+        getItemLayout={(_, index) => ({
+          length: width,
+          offset: width * index,
+          index,
+        })}
+        renderItem={({ item, index }) => {
+          if (item.sentinel) {
+            return (
+              <View style={[styles.sentinelSlide, { width, height, backgroundColor: colors.bg }]}>
+                <View style={[styles.sentinelPill, { borderColor: colors.borderStrong, backgroundColor: colors.surface }]}>
+                  <Text style={[styles.sentinelText, { color: colors.text }]}>Post →</Text>
+                </View>
+              </View>
+            );
+          }
+          const post = item.post;
+          return (
+            <FeedSlide
+              item={post}
+              width={width}
+              height={height}
+              topInset={topInset}
+              bottomInset={bottomInset}
+              hasProgressBars={day.posts.length > 1}
+              dateBadge={badge}
+              postedToday={postedToday}
+              isMine={post.user_id === userId}
+              isCurrent={isDayActive && Math.abs(index - visiblePostIndex) <= 1}
+              commentCount={commentCounts[post.id] ?? 0}
+              liked={likedIds.has(post.id)}
+              likeCount={likeCounts[post.id] ?? 0}
+              onToggleLike={() => onToggleLike(post.id)}
+              onOpenComments={() => onOpenComments(post)}
+              onReplyPrivately={
+                post.user_id !== userId && post.author ? () => onReplyPrivately(post) : undefined
+              }
+              onOpenPhoto={() => onOpenPhoto(post)}
+              onOpenProfile={
+                post.user_id !== userId && post.author ? () => onOpenProfile(post) : undefined
+              }
+              onGoPost={onGoPost}
+            />
+          );
+        }}
+      />
+
+      {day.posts.length > 1 ? (
+        <View pointerEvents="none" style={[styles.progressRow, { top: topInset + 8 }]}>
+          {day.posts.map((p, i) => (
+            <View
+              key={p.id}
+              style={[
+                styles.progressSeg,
+                {
+                  backgroundColor:
+                    i === visiblePostIndex ? '#FFFFFF' : 'rgba(255,255,255,0.30)',
+                },
+              ]}
+            />
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -321,6 +513,7 @@ export function FeedScreen({
   const insets = useSafeAreaInsets();
   const [pageSize, setPageSize] = useState({ width: windowWidth, height: windowHeight });
   const [posts, setPosts] = useState<PostWithAuthor[]>([]);
+  const [todayIso, setTodayIso] = useState(() => israelDate());
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
@@ -332,18 +525,34 @@ export function FeedScreen({
   const [dmTarget, setDmTarget] = useState<{ friend: Profile; post: PostWithAuthor } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [visibleIndex, setVisibleIndex] = useState(0);
+  const [visibleDayIndex, setVisibleDayIndex] = useState(0);
+  const [visiblePostByDay, setVisiblePostByDay] = useState<Record<string, number>>({});
   const { play, stop } = useAudio();
+
+  const dayGroups: DayGroup[] = useMemo(() => {
+    const map = new Map<string, PostWithAuthor[]>();
+    for (const p of posts) {
+      const list = map.get(p.post_date);
+      if (list) list.push(p);
+      else map.set(p.post_date, [p]);
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .map(([date, list]) => ({ date, posts: list }));
+  }, [posts]);
 
   const load = useCallback(async () => {
     setError(null);
     try {
       const today = israelDate();
+      const weekStart = daysAgoIso(6);
+      setTodayIso(today);
       const [pRes, cRes] = await Promise.all([
         supabase
           .from('posts')
           .select('*, author:profiles!posts_user_id_fkey(display_name, avatar_url)')
-          .eq('post_date', today)
+          .gte('post_date', weekStart)
+          .order('post_date', { ascending: false })
           .order('created_at', { ascending: false }),
         supabase.from('access_cards').select('owner_id, viewer_id'),
       ]);
@@ -385,14 +594,16 @@ export function FeedScreen({
   }, [active, load, refreshKey]);
 
   useEffect(() => {
-    const p = posts[visibleIndex];
+    const day = dayGroups[visibleDayIndex];
+    const postIdx = day ? (visiblePostByDay[day.date] ?? 0) : 0;
+    const p = day?.posts[postIdx];
     if (active && p && !activeFriend) play(p.id, p.preview_url);
     else if (!active) stop();
-  }, [active, visibleIndex, posts, activeFriend, play, stop]);
+  }, [active, visibleDayIndex, visiblePostByDay, dayGroups, activeFriend, play, stop]);
 
-  const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+  const onViewableDays = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems.find((v) => v.isViewable);
-    if (first?.index != null) setVisibleIndex(first.index);
+    if (first?.index != null) setVisibleDayIndex(first.index);
   }).current;
 
   const handleCountChange = useCallback((postId: string, count: number) => {
@@ -478,7 +689,7 @@ export function FeedScreen({
     );
   }
 
-  if (posts.length === 0) {
+  if (dayGroups.length === 0) {
     return (
       <View
         style={[
@@ -513,87 +724,71 @@ export function FeedScreen({
       }
     >
       <FlatList
-        data={posts}
-        keyExtractor={(p) => p.id}
-        horizontal
+        data={dayGroups}
+        keyExtractor={(d) => d.date}
         pagingEnabled
+        showsVerticalScrollIndicator={false}
         nestedScrollEnabled
-        showsHorizontalScrollIndicator={false}
         windowSize={3}
         initialNumToRender={2}
         maxToRenderPerBatch={2}
-        onViewableItemsChanged={onViewable}
+        onViewableItemsChanged={onViewableDays}
         viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
         getItemLayout={(_, index) => ({
-          length: pageSize.width,
-          offset: pageSize.width * index,
+          length: pageSize.height,
+          offset: pageSize.height * index,
           index,
         })}
-        renderItem={({ item, index }) => (
-          <FeedSlide
-            item={item}
+        renderItem={({ item: day, index: dayIndex }) => (
+          <DayFeedPage
+            day={day}
+            todayIso={todayIso}
             width={pageSize.width}
             height={pageSize.height}
             topInset={insets.top}
             bottomInset={insets.bottom}
-            hasProgressBars={posts.length > 1}
+            isDayActive={dayIndex === visibleDayIndex}
+            visiblePostIndex={visiblePostByDay[day.date] ?? 0}
+            onChangePostIndex={(idx) =>
+              setVisiblePostByDay((prev) =>
+                prev[day.date] === idx ? prev : { ...prev, [day.date]: idx },
+              )
+            }
             postedToday={postedToday}
-            isMine={item.user_id === userId}
-            isCurrent={Math.abs(index - visibleIndex) <= 1}
-            commentCount={commentCounts[item.id] ?? 0}
-            liked={likedIds.has(item.id)}
-            likeCount={likeCounts[item.id] ?? 0}
-            onToggleLike={() => handleToggleLike(item.id)}
-            onOpenComments={() => setActiveCommentPost(item)}
-            onReplyPrivately={
-              item.user_id !== userId && item.author
-                ? () =>
-                    setDmTarget({
-                      friend: {
-                        id: item.user_id,
-                        display_name: item.author!.display_name,
-                        avatar_url: item.author!.avatar_url,
-                        friend_code: '',
-                      },
-                      post: item,
-                    })
-                : undefined
-            }
-            onOpenPhoto={() => {
-              if (item.photoUrl) setViewerPost(item);
+            userId={userId}
+            commentCounts={commentCounts}
+            likeCounts={likeCounts}
+            likedIds={likedIds}
+            onToggleLike={handleToggleLike}
+            onOpenComments={setActiveCommentPost}
+            onReplyPrivately={(post) => {
+              if (!post.author) return;
+              setDmTarget({
+                friend: {
+                  id: post.user_id,
+                  display_name: post.author.display_name,
+                  avatar_url: post.author.avatar_url,
+                  friend_code: '',
+                },
+                post,
+              });
             }}
-            onOpenProfile={
-              item.user_id !== userId && item.author
-                ? () =>
-                    setActiveFriend({
-                      id: item.user_id,
-                      display_name: item.author!.display_name,
-                      avatar_url: item.author!.avatar_url,
-                      friend_code: '',
-                    })
-                : undefined
-            }
+            onOpenPhoto={(post) => {
+              if (post.photoUrl) setViewerPost(post);
+            }}
+            onOpenProfile={(post) => {
+              if (!post.author) return;
+              setActiveFriend({
+                id: post.user_id,
+                display_name: post.author.display_name,
+                avatar_url: post.author.avatar_url,
+                friend_code: '',
+              });
+            }}
             onGoPost={onGoPost}
           />
         )}
       />
-
-      {posts.length > 1 ? (
-        <View pointerEvents="none" style={[styles.progressRow, { top: insets.top + 8 }]}>
-          {posts.map((p, i) => (
-            <View
-              key={p.id}
-              style={[
-                styles.progressSeg,
-                {
-                  backgroundColor:
-                    i === visibleIndex ? '#FFFFFF' : 'rgba(255,255,255,0.30)',
-                },
-              ]}
-            />
-          ))}
-        </View>
-      ) : null}
 
       <PhotoViewerModal
         visible={!!viewerPost}
@@ -723,6 +918,32 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   commentCount: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  dateBadgeWrap: {
+    position: 'absolute',
+    left: 14,
+  },
+  dateBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    letterSpacing: 0.1,
+  },
+  sentinelSlide: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sentinelPill: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  sentinelText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
   bottom: {
     position: 'absolute',
     left: 14,

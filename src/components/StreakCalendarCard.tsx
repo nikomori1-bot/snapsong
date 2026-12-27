@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { israelDate } from '../lib/israelTime';
+import { israelDate, israelHourOn } from '../lib/israelTime';
 import { useTheme } from '../lib/theme';
+import { LivingFlame, type FlameState } from './LivingFlame';
 import { radius, space } from '../theme';
 
 type DayCell = {
@@ -11,6 +12,12 @@ type DayCell = {
   isToday: boolean;
   isFuture: boolean;
 };
+
+function hoursLeftToday(): number {
+  const nextMidnight = israelHourOn(1, 0);
+  const diffMs = Math.max(0, nextMidnight.getTime() - Date.now());
+  return Math.max(1, Math.ceil(diffMs / 3600000));
+}
 
 /** Splits 1..daysInMonth into balanced rows with no half-full trailing row. */
 function splitIntoBalancedRows(days: DayCell[]): DayCell[][] {
@@ -40,6 +47,7 @@ function splitIntoBalancedRows(days: DayCell[]): DayCell[][] {
 function buildCurrentMonth(postedDates: Set<string>): {
   monthLabel: string;
   daysInMonth: number;
+  postedToday: boolean;
   rows: DayCell[][];
 } {
   const todayIso = israelDate();
@@ -63,7 +71,12 @@ function buildCurrentMonth(postedDates: Set<string>): {
       isFuture: iso > todayIso,
     });
   }
-  return { monthLabel, daysInMonth, rows: splitIntoBalancedRows(days) };
+  return {
+    monthLabel,
+    daysInMonth,
+    postedToday: postedDates.has(todayIso),
+    rows: splitIntoBalancedRows(days),
+  };
 }
 
 export function StreakCalendarCard({
@@ -81,7 +94,10 @@ export function StreakCalendarCard({
 }) {
   const { colors, isDark } = useTheme();
   const [gridWidth, setGridWidth] = useState(0);
-  const { monthLabel, rows } = buildCurrentMonth(postedDates);
+  const { monthLabel, postedToday, rows } = buildCurrentMonth(postedDates);
+
+  const flameState: FlameState = streak === 0 ? 'out' : postedToday ? 'lit' : 'dwindling';
+  const hrsLeft = hoursLeftToday();
 
   const maxCols = Math.max(...rows.map((r) => r.length));
   const gap = 6;
@@ -104,13 +120,44 @@ export function StreakCalendarCard({
         styles.card,
         {
           backgroundColor: colors.surfaceInk,
-          borderColor: colors.border,
-          borderWidth: isDark ? 0 : StyleSheet.hairlineWidth,
+          borderColor:
+            flameState === 'dwindling'
+              ? 'rgba(201,109,75,0.45)'
+              : flameState === 'lit'
+                ? 'rgba(255,106,26,0.30)'
+                : colors.border,
+          borderWidth: flameState === 'out' ? (isDark ? 0 : StyleSheet.hairlineWidth) : 1,
         },
       ]}
     >
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.surfaceInkText }]}>Daily{'\n'}streak</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
+          <LivingFlame state={flameState} size={34} />
+          <View>
+            <Text style={[styles.title, { color: colors.surfaceInkText }]}>
+              {streak > 0 ? `${streak}-day streak` : 'Daily streak'}
+            </Text>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: '600',
+                marginTop: 2,
+                color:
+                  flameState === 'lit'
+                    ? '#FF9F43'
+                    : flameState === 'dwindling'
+                      ? '#E08A68'
+                      : colors.surfaceInkDim,
+              }}
+            >
+              {flameState === 'lit'
+                ? 'On fire today'
+                : flameState === 'dwindling'
+                  ? `Fading · ${hrsLeft}h left to keep it`
+                  : 'Post today to light the flame'}
+            </Text>
+          </View>
+        </View>
         <View style={[styles.monthPill, { backgroundColor: isDark ? 'rgba(255,255,255,0.10)' : colors.surfaceHigh }]}>
           <Text style={[styles.monthText, { color: colors.surfaceInkText }]}>{monthLabel}</Text>
         </View>

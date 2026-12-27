@@ -30,6 +30,7 @@ import { useTheme } from '../lib/theme';
 import { HistoryCard } from '../screens/HistoryScreen';
 import { CommentsSheet } from './CommentsSheet';
 import { DirectMessageSheet, SendIcon } from './DirectMessageSheet';
+import { LivingFlame } from './LivingFlame';
 import { Avatar } from './ui';
 import { radius, space } from '../theme';
 
@@ -51,17 +52,6 @@ export function AccessCardIcon({ color, filled = false, size = 16 }: { color: st
       />
       <Path d="M2.5 9.5h19" stroke={color} strokeWidth={1.8} />
       <Path d="M7 14h4.5" stroke={color} strokeWidth={1.9} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-function FlameIcon({ color, size = 14 }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 2.5c.8 3.2 4.5 5.4 4.5 9.8a4.5 4.5 0 1 1-9 0c0-1.6.6-2.9 1.6-4.1-.2 1.3.4 2.2 1.3 2.7-.2-2.9.6-6.2 1.6-8.4Z"
-        fill={color}
-      />
     </Svg>
   );
 }
@@ -224,6 +214,7 @@ export function FriendHistorySheet({
   }
 
   const streak = stats?.current_streak ?? 0;
+  const friendPostedToday = posts.some((p) => p.post_date === israelDate());
 
   return (
     <Modal
@@ -315,11 +306,21 @@ export function FriendHistorySheet({
                       <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
                       <View style={styles.statCell}>
                         <View style={styles.streakRow}>
-                          {streak > 0 ? <FlameIcon color={colors.accent} size={16} /> : null}
+                          <LivingFlame
+                            state={streak === 0 ? 'out' : friendPostedToday ? 'lit' : 'dwindling'}
+                            size={18}
+                          />
                           <Text
                             style={[
                               styles.statValue,
-                              { color: streak > 0 ? colors.accent : colors.surfaceInkText },
+                              {
+                                color:
+                                  streak === 0
+                                    ? colors.surfaceInkText
+                                    : friendPostedToday
+                                      ? '#FF6A1A'
+                                      : '#C96D4B',
+                              },
                             ]}
                           >
                             {stats ? streak : '—'}
