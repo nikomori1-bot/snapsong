@@ -75,24 +75,18 @@ export function GlassView({
           borderColor: outerBorder,
           borderTopColor: topHighlight,
         },
-        style,
-      ]}
-    >
-      {Platform.OS === 'web' ? (
-        <View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            {
+        Platform.OS === 'web'
+          ? {
               backgroundColor: fillBg,
-              borderRadius,
               // @ts-expect-error backdropFilter is valid on react-native-web
               backdropFilter: `blur(${overMedia ? 20 : 28}px) saturate(1.4)`,
               WebkitBackdropFilter: `blur(${overMedia ? 20 : 28}px) saturate(1.4)`,
-            },
-          ]}
-        />
-      ) : (
+            }
+          : null,
+        style,
+      ]}
+    >
+      {Platform.OS !== 'web' ? (
         <>
           <BlurView
             blurTarget={blurTarget}
@@ -113,7 +107,7 @@ export function GlassView({
             ]}
           />
         </>
-      )}
+      ) : null}
       {children}
     </View>
   );

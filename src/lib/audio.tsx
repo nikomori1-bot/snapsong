@@ -19,6 +19,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   const [current, setCurrent] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const currentRef = useRef<string | null>(null);
+  const currentUrlRef = useRef<string | null>(null);
+  const pausedByLeaveRef = useRef<{ key: string; url: string } | null>(null);
   const lastProgressEmit = useRef(0);
   const isAppActiveRef = useRef(
     AppState.currentState === 'active' &&
@@ -26,8 +28,10 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   );
 
   const stop = useCallback(() => {
+    pausedByLeaveRef.current = null;
     player.current?.pause();
     currentRef.current = null;
+    currentUrlRef.current = null;
     setCurrent(null);
     setProgress(0);
   }, []);
@@ -38,7 +42,9 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     player.current = p;
     const sub = p.addListener('playbackStatusUpdate', (s) => {
       if (s.didJustFinish) {
+        pausedByLeaveRef.current = null;
         currentRef.current = null;
+        currentUrlRef.current = null;
         setCurrent(null);
         setProgress(0);
         return;
@@ -58,15 +64,24 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Immediately pause audio whenever the app leaves the foreground (including Android Recents / iOS App Switcher).
+  // Pause audio in-place whenever the app leaves the foreground (including Android Recents / iOS App Switcher),
+  // and resume right where it left off if the user comes straight back.
   useEffect(() => {
     const pauseForLeave = () => {
       isAppActiveRef.current = false;
-      stop();
+      if (currentRef.current && currentUrlRef.current) {
+        pausedByLeaveRef.current = { key: currentRef.current, url: currentUrlRef.current };
+        player.current?.pause();
+      }
     };
     const markActive = () => {
-      isAppActiveRef.current =
+      const active =
         Platform.OS !== 'web' || typeof document === 'undefined' || !document.hidden;
+      isAppActiveRef.current = active;
+      if (active && pausedByLeaveRef.current && currentRef.current === pausedByLeaveRef.current.key) {
+        pausedByLeaveRef.current = null;
+        player.current?.play();
+      }
     };
 
     const stateSub = AppState.addEventListener('change', (nextState) => {
@@ -107,12 +122,13 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       blurSub?.remove();
       focusSub?.remove();
     };
-  }, [stop]);
+  }, []);
 
   const play = useCallback((key: string, url: string) => {
     if (!isAppActiveRef.current) return;
     const p = player.current;
     if (!p) return;
+    pausedByLeaveRef.current = null;
     if (currentRef.current !== key) {
       p.replace({ uri: url });
       setProgress(0);
@@ -122,6 +138,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     }
     p.play();
     currentRef.current = key;
+    currentUrlRef.current = url;
     setCurrent(key);
   }, []);
 

@@ -230,7 +230,7 @@ function FeedSlide({
 
       <BlurTargetContextProvider targetRef={slideTargetRef}>
         <View style={[styles.top, { top: topInset + (hasProgressBars ? 20 : 12) }]}>
-          <GlassView borderRadius={radius.pill} overMedia intensity={28} style={{ maxWidth: '58%' }}>
+          <GlassView borderRadius={radius.pill} overMedia intensity={28} style={{ flexShrink: 1, minWidth: 0 }}>
             <Pressable
               disabled={!onOpenProfile}
               onPress={onOpenProfile}
@@ -910,6 +910,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingLeft: 4,
     paddingRight: 12,
+    position: 'relative',
+    zIndex: 1,
   },
   authorName: {
     color: '#FFFFFF',
@@ -924,7 +926,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   youText: { fontSize: 11, fontWeight: '700' },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
   postPill: {
     borderRadius: radius.pill,
     paddingHorizontal: 12,
