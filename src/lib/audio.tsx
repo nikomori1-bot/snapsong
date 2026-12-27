@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Platform } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 
 type Ctx = {
@@ -19,6 +20,17 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   const [progress, setProgress] = useState(0);
   const currentRef = useRef<string | null>(null);
   const lastProgressEmit = useRef(0);
+  const isAppActiveRef = useRef(
+    AppState.currentState === 'active' &&
+      (Platform.OS !== 'web' || typeof document === 'undefined' || !document.hidden),
+  );
+
+  const stop = useCallback(() => {
+    player.current?.pause();
+    currentRef.current = null;
+    setCurrent(null);
+    setProgress(0);
+  }, []);
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false }).catch(() => {});
@@ -46,14 +58,59 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const stop = useCallback(() => {
-    player.current?.pause();
-    currentRef.current = null;
-    setCurrent(null);
-    setProgress(0);
-  }, []);
+  // Immediately pause audio whenever the app leaves the foreground (including Android Recents / iOS App Switcher).
+  useEffect(() => {
+    const pauseForLeave = () => {
+      isAppActiveRef.current = false;
+      stop();
+    };
+    const markActive = () => {
+      isAppActiveRef.current =
+        Platform.OS !== 'web' || typeof document === 'undefined' || !document.hidden;
+    };
+
+    const stateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        markActive();
+      } else {
+        pauseForLeave();
+      }
+    });
+
+    // On Android, 'blur' fires immediately when swiping up to Recents or losing window focus.
+    const blurSub = Platform.OS === 'android' ? AppState.addEventListener('blur', pauseForLeave) : null;
+    const focusSub = Platform.OS === 'android' ? AppState.addEventListener('focus', markActive) : null;
+
+    if (Platform.OS === 'web' && typeof document !== 'undefined' && typeof window !== 'undefined') {
+      const onVisibility = () => {
+        if (document.hidden) pauseForLeave();
+        else markActive();
+      };
+      document.addEventListener('visibilitychange', onVisibility);
+      window.addEventListener('pagehide', pauseForLeave);
+      window.addEventListener('blur', pauseForLeave);
+      window.addEventListener('focus', markActive);
+
+      return () => {
+        stateSub.remove();
+        blurSub?.remove();
+        focusSub?.remove();
+        document.removeEventListener('visibilitychange', onVisibility);
+        window.removeEventListener('pagehide', pauseForLeave);
+        window.removeEventListener('blur', pauseForLeave);
+        window.removeEventListener('focus', markActive);
+      };
+    }
+
+    return () => {
+      stateSub.remove();
+      blurSub?.remove();
+      focusSub?.remove();
+    };
+  }, [stop]);
 
   const play = useCallback((key: string, url: string) => {
+    if (!isAppActiveRef.current) return;
     const p = player.current;
     if (!p) return;
     if (currentRef.current !== key) {
