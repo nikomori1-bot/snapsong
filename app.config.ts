@@ -19,7 +19,7 @@ const config: ExpoConfig = {
     package: 'com.moristudios.snapsong',
     versionCode,
     adaptiveIcon: {
-      backgroundColor: '#0E1B14',
+      backgroundColor: '#121E16',
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',

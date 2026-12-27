@@ -241,7 +241,7 @@ function Main({ userId }: { userId: string }) {
   return (
     <BlurTargetContextProvider targetRef={blurTargetRef}>
       <View
-        style={[styles.fill, { backgroundColor: colors.bg }]}
+        style={[styles.fill, { backgroundColor: colors.bg, direction: 'ltr' }]}
         onLayout={(e) => {
           const w = e.nativeEvent.layout.width;
           if (w > 0 && w !== pageWidth) {
@@ -266,8 +266,10 @@ function Main({ userId }: { userId: string }) {
             scrollEventThrottle={16}
             onMomentumScrollEnd={handlePagerScrollEnd}
             onScrollEndDrag={Platform.OS === 'web' ? handlePagerScrollEnd : undefined}
+            contentContainerStyle={{ direction: 'ltr' }}
             style={[
               styles.fill,
+              { direction: 'ltr' },
               Platform.OS === 'web'
                 ? // @ts-expect-error scrollSnapType is valid on react-native-web
                   { scrollSnapType: 'x mandatory', WebkitOverflowScrolling: 'touch' }
@@ -474,6 +476,7 @@ const styles = StyleSheet.create({
   },
   tabCapsule: {
     flexDirection: 'row',
+    direction: 'ltr',
     padding: 5,
     gap: 2,
   },
