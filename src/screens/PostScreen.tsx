@@ -21,8 +21,11 @@ import { deleteDraftPhoto, draftPhotoExists, persistDraftPhoto } from '../lib/dr
 import { resizeImageToJpegBytes } from '../lib/imageUpload';
 import { largeArtwork, searchSongs, type Track } from '../lib/itunes';
 import { notifyFriends } from '../lib/notifications';
-import { errorMessage, supabase } from '../lib/supabase';
+import { errorMessage, supabase, type Profile } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
+import { LibraryPickerModal } from '../components/LibraryPickerModal';
+import { PhotoViewerModal } from '../components/PhotoViewerModal';
+import { PostPreviewModal } from '../components/PostPreviewModal';
 import { SongRow } from '../components/SongRow';
 import { Button } from '../components/ui';
 import { TAB_BAR_CLEARANCE, radius, space } from '../theme';
@@ -58,13 +61,16 @@ async function clearDraft(photoUri?: string | null) {
   }
 }
 
-export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () => void }) {
+export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Profile | null; onPosted: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { current: currentAudio, toggle: toggleAudio, stop } = useAudio();
   const [photo, setPhoto] = useState<string | null>(null);
   const [track, setTrack] = useState<Track | null>(null);
   const [draftNote, setDraftNote] = useState<string | null>(null);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
+  const [postPreviewOpen, setPostPreviewOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -140,6 +146,22 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
     return () => clearTimeout(t);
   }, [query, track]);
 
+  function applyPickedUri(pickedUri: string) {
+    const storedUri = persistDraftPhoto(pickedUri, photo);
+    setPhoto(storedUri);
+    saveDraft(storedUri, track);
+  }
+
+  function openLibrary() {
+    setError(null);
+    setDraftNote(null);
+    if (Platform.OS === 'web') {
+      pick(false);
+    } else {
+      setLibraryOpen(true);
+    }
+  }
+
   async function pick(fromCamera: boolean) {
     setError(null);
     setDraftNote(null);
@@ -158,10 +180,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
     const res = fromCamera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (res.canceled || !res.assets[0]) return;
 
-    const pickedUri = res.assets[0].uri;
-    const storedUri = persistDraftPhoto(pickedUri, photo);
-    setPhoto(storedUri);
-    saveDraft(storedUri, track);
+    applyPickedUri(res.assets[0].uri);
   }
 
   function selectTrack(next: Track | null) {
@@ -281,9 +300,29 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
           >
             {photo ? (
               <View style={styles.photoFilledWrap}>
-                <View style={[styles.photoBox, { backgroundColor: colors.bg, borderColor: colors.borderStrong }]}>
+                <Pressable
+                  onPress={() => setPhotoViewerOpen(true)}
+                  style={({ pressed }) => [
+                    styles.photoBox,
+                    { backgroundColor: colors.bg, borderColor: colors.borderStrong },
+                    pressed && { opacity: 0.85 },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="View full photo"
+                >
                   <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="contain" />
-                </View>
+                  <View pointerEvents="none" style={styles.expandBadge}>
+                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+                      <Path
+                        d="M15 4h5v5M9 20H4v-5M20 4l-6.5 6.5M4 20l6.5-6.5"
+                        stroke="#FFFFFF"
+                        strokeWidth={2.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </View>
+                </Pressable>
                 <View style={styles.photoFilledActions}>
                   <View style={styles.photoFilledRow}>
                     <Button
@@ -294,7 +333,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
                     />
                     <Button
                       label="Library"
-                      onPress={() => pick(false)}
+                      onPress={openLibrary}
                       variant="secondary"
                       style={{ flex: 1, minHeight: 42, paddingHorizontal: space(3) }}
                     />
@@ -343,7 +382,7 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
                   />
                   <Button
                     label="From library"
-                    onPress={() => pick(false)}
+                    onPress={openLibrary}
                     variant="secondary"
                     style={{ flex: 1, minHeight: 46 }}
                   />
@@ -535,16 +574,52 @@ export function PostScreen({ userId, onPosted }: { userId: string; onPosted: () 
         </View>
       ) : null}
       {!isSearchingSong ? (
-        <Button
-          label={photo && track ? 'Share with friends' : photo ? 'Pick a song to post' : 'Add a photo to post'}
-          onPress={share}
-          disabled={!photo || !track}
-          loading={posting}
-          variant="primary"
-          arrow={!!(photo && track)}
-          style={{ marginBottom: insets.bottom + TAB_BAR_CLEARANCE - 16 }}
-        />
+        <View style={{ gap: space(2), marginBottom: insets.bottom + TAB_BAR_CLEARANCE - 16 }}>
+          {photo ? (
+            <Button
+              label="Preview post"
+              onPress={() => setPostPreviewOpen(true)}
+              variant="secondary"
+              style={{ minHeight: 46 }}
+            />
+          ) : null}
+          <Button
+            label={photo && track ? 'Share with friends' : photo ? 'Pick a song to post' : 'Add a photo to post'}
+            onPress={share}
+            disabled={!photo || !track}
+            loading={posting}
+            variant="primary"
+            arrow={!!(photo && track)}
+          />
+        </View>
       ) : null}
+
+      <PhotoViewerModal
+        visible={photoViewerOpen && !!photo}
+        photoUrl={photo ?? undefined}
+        label="Your photo"
+        onClose={() => setPhotoViewerOpen(false)}
+      />
+
+      <PostPreviewModal
+        visible={postPreviewOpen}
+        photoUri={photo}
+        track={track}
+        me={me}
+        posting={posting}
+        onShare={share}
+        onClose={() => {
+          stop();
+          setPostPreviewOpen(false);
+        }}
+      />
+
+      <LibraryPickerModal
+        visible={libraryOpen}
+        onSelect={applyPickedUri}
+        onOpenSystemPicker={() => pick(false)}
+        onClose={() => setLibraryOpen(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -610,6 +685,17 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  expandBadge: {
+    position: 'absolute',
+    right: 6,
+    bottom: 6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.58)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   photoFilledActions: {
     flex: 1,

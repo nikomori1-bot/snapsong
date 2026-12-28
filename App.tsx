@@ -346,6 +346,7 @@ function Main({ userId }: { userId: string }) {
               ) : (
                 <PostScreen
                   userId={userId}
+                  me={me}
                   onPosted={async () => {
                     await loadToday();
                     setRefreshKey((k) => k + 1);

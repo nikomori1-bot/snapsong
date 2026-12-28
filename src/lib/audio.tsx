@@ -67,12 +67,15 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   // Pause audio in-place whenever the app leaves the foreground (including Android Recents / iOS App Switcher),
   // and resume right where it left off if the user comes straight back.
   useEffect(() => {
-    const pauseForLeave = () => {
-      isAppActiveRef.current = false;
+    const pauseInPlace = () => {
       if (currentRef.current && currentUrlRef.current) {
         pausedByLeaveRef.current = { key: currentRef.current, url: currentUrlRef.current };
         player.current?.pause();
       }
+    };
+    const pauseForLeave = () => {
+      isAppActiveRef.current = false;
+      pauseInPlace();
     };
     const markActive = () => {
       const active =
@@ -92,8 +95,10 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    // On Android, 'blur' fires immediately when swiping up to Recents or losing window focus.
-    const blurSub = Platform.OS === 'android' ? AppState.addEventListener('blur', pauseForLeave) : null;
+    // On Android, 'blur' fires immediately when swiping up to Recents, BUT also when a React Native
+    // Modal dialog (like FriendHistorySheet) opens over the Activity. Pause in-place without flipping
+    // isAppActiveRef false so pressing Play or auto-playing inside Modals continues to work.
+    const blurSub = Platform.OS === 'android' ? AppState.addEventListener('blur', pauseInPlace) : null;
     const focusSub = Platform.OS === 'android' ? AppState.addEventListener('focus', markActive) : null;
 
     if (Platform.OS === 'web' && typeof document !== 'undefined' && typeof window !== 'undefined') {
@@ -125,9 +130,11 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const play = useCallback((key: string, url: string) => {
-    if (!isAppActiveRef.current) return;
+    if (Platform.OS === 'web' && typeof document !== 'undefined' && document.hidden) return;
+    if (Platform.OS !== 'web' && AppState.currentState !== 'active') return;
     const p = player.current;
     if (!p) return;
+    isAppActiveRef.current = true;
     pausedByLeaveRef.current = null;
     if (currentRef.current !== key) {
       p.replace({ uri: url });
