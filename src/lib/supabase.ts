@@ -257,6 +257,7 @@ export type ProfileStats = {
   days_in_app: number;
   current_streak: number;
   total_posts: number;
+  freeze_dates: string[];
 };
 
 export async function fetchProfileStats(targetUserId: string): Promise<ProfileStats | null> {
@@ -267,6 +268,7 @@ export async function fetchProfileStats(targetUserId: string): Promise<ProfileSt
     days_in_app: typeof row.days_in_app === 'number' ? row.days_in_app : 1,
     current_streak: typeof row.current_streak === 'number' ? row.current_streak : 0,
     total_posts: typeof row.total_posts === 'number' ? row.total_posts : 0,
+    freeze_dates: Array.isArray(row.freeze_dates) ? row.freeze_dates.filter((d): d is string => typeof d === 'string') : [],
   };
 }
 

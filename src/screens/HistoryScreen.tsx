@@ -213,6 +213,7 @@ export function HistoryScreen({
           !loading ? (
             <StreakCalendarCard
               postedDates={postedDates}
+              freezeDates={new Set(stats?.freeze_dates ?? [])}
               streak={streak}
               daysInApp={stats?.days_in_app ?? 1}
               totalPosts={stats?.total_posts ?? posts.length}

@@ -9,6 +9,7 @@ type DayCell = {
   iso: string;
   dayNum: number;
   posted: boolean;
+  frozen: boolean;
   isToday: boolean;
   isFuture: boolean;
 };
@@ -44,7 +45,10 @@ function splitIntoBalancedRows(days: DayCell[]): DayCell[][] {
   return rows;
 }
 
-function buildCurrentMonth(postedDates: Set<string>): {
+function buildCurrentMonth(
+  postedDates: Set<string>,
+  freezeDates: Set<string>,
+): {
   monthLabel: string;
   daysInMonth: number;
   postedToday: boolean;
@@ -67,6 +71,7 @@ function buildCurrentMonth(postedDates: Set<string>): {
       iso,
       dayNum: d,
       posted: postedDates.has(iso),
+      frozen: freezeDates.has(iso),
       isToday: iso === todayIso,
       isFuture: iso > todayIso,
     });
@@ -81,12 +86,14 @@ function buildCurrentMonth(postedDates: Set<string>): {
 
 export function StreakCalendarCard({
   postedDates,
+  freezeDates,
   streak,
   daysInApp,
   totalPosts,
   onSelectDate,
 }: {
   postedDates: Set<string>;
+  freezeDates?: Set<string>;
   streak: number;
   daysInApp: number;
   totalPosts: number;
@@ -94,7 +101,7 @@ export function StreakCalendarCard({
 }) {
   const { colors, isDark } = useTheme();
   const [gridWidth, setGridWidth] = useState(0);
-  const { monthLabel, postedToday, rows } = buildCurrentMonth(postedDates);
+  const { monthLabel, postedToday, rows } = buildCurrentMonth(postedDates, freezeDates ?? new Set());
 
   const flameState: FlameState = streak === 0 ? 'out' : postedToday ? 'lit' : 'dwindling';
   const hrsLeft = hoursLeftToday();
@@ -173,8 +180,8 @@ export function StreakCalendarCard({
         {rows.map((row, rIdx) => (
           <View key={rIdx} style={[styles.row, { justifyContent: 'space-between' }]}>
             {row.map((cell) => {
-              const isFilled = cell.posted;
-              const isTodayUnposted = cell.isToday && !cell.posted;
+              const isFilled = cell.posted || cell.frozen;
+              const isTodayUnposted = cell.isToday && !isFilled;
               const bg = isFilled
                 ? colors.accent
                 : isTodayUnposted
@@ -205,7 +212,7 @@ export function StreakCalendarCard({
                 </View>
               );
 
-              if (isFilled && onSelectDate) {
+              if (cell.posted && onSelectDate) {
                 return (
                   <Pressable
                     key={cell.iso}
