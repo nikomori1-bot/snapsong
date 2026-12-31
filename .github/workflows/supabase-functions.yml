@@ -16,6 +16,9 @@ jobs:
       - name: Deploy notify-friends
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx --yes supabase@latest functions deploy notify-friends --remote=fheszyaprxayejwocajl --use-api --yes
+      - name: Deploy notify-dm
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: npx --yes supabase@latest functions deploy notify-dm --remote=fheszyaprxayejwocajl --use-api --yes
       - name: Deploy site (home, privacy, terms, logo)
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx --yes supabase@latest functions deploy site --no-verify-jwt --remote=fheszyaprxayejwocajl --use-api --yes

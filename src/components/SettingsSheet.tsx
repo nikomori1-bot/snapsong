@@ -82,7 +82,12 @@ export function SettingsSheet({
   const [name, setName] = useState(me.display_name);
   const [savingName, setSavingName] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [prefs, setPrefs] = useState<NotifPrefs>({ dailyReminder: true, friendAlerts: true });
+  const [prefs, setPrefs] = useState<NotifPrefs>({
+    dailyReminder: true,
+    streakReminder: true,
+    friendAlerts: true,
+    dmAlerts: true,
+  });
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   useEffect(() => {
@@ -174,17 +179,42 @@ export function SettingsSheet({
     await scheduleReminders(postedToday);
   }
 
-  async function toggleFriendAlerts(val: boolean) {
-    const next = { ...prefs, friendAlerts: val };
+  async function toggleStreakReminder(val: boolean) {
+    const next = { ...prefs, streakReminder: val };
     setPrefs(next);
     await setNotifPrefs(next);
     if (val) {
+      const ok = await setupNotifications();
+      if (!ok) {
+        setMsg({ text: 'Enable notifications in Android Settings to get reminders.', ok: false });
+        return;
+      }
+    }
+    await scheduleReminders(postedToday);
+  }
+
+  async function syncPushPrefs(next: NotifPrefs) {
+    if (next.friendAlerts || next.dmAlerts) {
       const ok = await setupNotifications();
       if (ok) await registerPushToken(me.id);
       else setMsg({ text: 'Enable notifications in Android Settings to get alerts.', ok: false });
     } else {
       await unregisterPushToken(me.id);
     }
+  }
+
+  async function toggleFriendAlerts(val: boolean) {
+    const next = { ...prefs, friendAlerts: val };
+    setPrefs(next);
+    await setNotifPrefs(next);
+    await syncPushPrefs(next);
+  }
+
+  async function toggleDmAlerts(val: boolean) {
+    const next = { ...prefs, dmAlerts: val };
+    setPrefs(next);
+    await setNotifPrefs(next);
+    await syncPushPrefs(next);
   }
 
   return (
@@ -353,6 +383,31 @@ export function SettingsSheet({
                 <View style={[styles.dividerIndented, { backgroundColor: colors.border }]} />
 
                 <View style={styles.toggleRow}>
+                  <View style={[styles.iconBadge, { backgroundColor: '#FF5E3A' }]}>
+                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                      <Path
+                        d="M12.2 2c.7 3.2 4.8 5.2 4.8 10.2a5 5 0 1 1-10 0c0-1.9.7-3.4 1.8-4.7-.1 1.4.5 2.4 1.5 2.9-.3-3.1.6-6.2 1.9-8.4Z"
+                        fill="#FFFFFF"
+                      />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.itemTitle, { color: colors.text }]}>Streak reminder</Text>
+                    <Text style={[styles.itemDesc, { color: colors.textDim }]}>
+                      9:00 PM · "Last chance to save your streak"
+                    </Text>
+                  </View>
+                  <Switch
+                    value={prefs.streakReminder}
+                    onValueChange={toggleStreakReminder}
+                    trackColor={{ false: colors.surfaceHigh, true: '#34C759' }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                <View style={[styles.dividerIndented, { backgroundColor: colors.border }]} />
+
+                <View style={styles.toggleRow}>
                   <View style={[styles.iconBadge, { backgroundColor: '#0A84FF' }]}>
                     <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
                       <Path
@@ -373,6 +428,34 @@ export function SettingsSheet({
                   <Switch
                     value={prefs.friendAlerts}
                     onValueChange={toggleFriendAlerts}
+                    trackColor={{ false: colors.surfaceHigh, true: '#34C759' }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                <View style={[styles.dividerIndented, { backgroundColor: colors.border }]} />
+
+                <View style={styles.toggleRow}>
+                  <View style={[styles.iconBadge, { backgroundColor: '#5856D6' }]}>
+                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                      <Path
+                        d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z"
+                        stroke="#FFFFFF"
+                        strokeWidth={2.1}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.itemTitle, { color: colors.text }]}>Direct messages</Text>
+                    <Text style={[styles.itemDesc, { color: colors.textDim }]}>
+                      Push notification when a friend messages you
+                    </Text>
+                  </View>
+                  <Switch
+                    value={prefs.dmAlerts}
+                    onValueChange={toggleDmAlerts}
                     trackColor={{ false: colors.surfaceHigh, true: '#34C759' }}
                     thumbColor="#FFFFFF"
                   />

@@ -67,7 +67,19 @@ Deno.serve(async (req) => {
   const friendIds = (friendRows ?? []).map((r) => r.friend_id);
   if (friendIds.length === 0) return json({ sent: 0 });
 
-  const { data: tokens } = await admin.from('push_tokens').select('token').in('user_id', friendIds);
+  // Respect friends' post-alert preference if the column exists; fall back gracefully otherwise.
+  let tokens: { token: string }[] | null = null;
+  const filtered = await admin
+    .from('push_tokens')
+    .select('token')
+    .in('user_id', friendIds)
+    .eq('notify_friend_posts', true);
+  if (filtered.error) {
+    const fallback = await admin.from('push_tokens').select('token').in('user_id', friendIds);
+    tokens = fallback.data;
+  } else {
+    tokens = filtered.data;
+  }
   if (!tokens?.length) return json({ sent: 0 });
 
   const sa = JSON.parse(saRaw) as ServiceAccount;

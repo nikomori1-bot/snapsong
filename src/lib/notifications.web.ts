@@ -5,12 +5,16 @@ const PREFS_KEY = 'snapsong.notifPrefs';
 
 export type NotifPrefs = {
   dailyReminder: boolean;
+  streakReminder: boolean;
   friendAlerts: boolean;
+  dmAlerts: boolean;
 };
 
 const DEFAULT_PREFS: NotifPrefs = {
   dailyReminder: true,
+  streakReminder: true,
   friendAlerts: true,
+  dmAlerts: true,
 };
 
 export async function getNotifPrefs(): Promise<NotifPrefs> {
@@ -20,7 +24,9 @@ export async function getNotifPrefs(): Promise<NotifPrefs> {
     const parsed = JSON.parse(raw) as Partial<NotifPrefs>;
     return {
       dailyReminder: parsed.dailyReminder ?? true,
+      streakReminder: parsed.streakReminder ?? true,
       friendAlerts: parsed.friendAlerts ?? true,
+      dmAlerts: parsed.dmAlerts ?? true,
     };
   } catch {
     return DEFAULT_PREFS;
@@ -48,5 +54,13 @@ export async function notifyFriends(postId: string): Promise<void> {
     await supabase.functions.invoke('notify-friends', { body: { post_id: postId } });
   } catch {
     // A missed alert should never block posting.
+  }
+}
+
+export async function notifyDm(messageId: string): Promise<void> {
+  try {
+    await supabase.functions.invoke('notify-dm', { body: { message_id: messageId } });
+  } catch {
+    // A missed DM alert should never block sending.
   }
 }

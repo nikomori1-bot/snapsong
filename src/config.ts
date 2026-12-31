@@ -11,3 +11,4 @@ export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
 export const RELEASE_BASE_URL = `${SUPABASE_URL}/storage/v1/object/public/releases`;
 
 export const REMINDER_HOUR_ISRAEL = 10;
+export const STREAK_REMINDER_HOUR_ISRAEL = 21;

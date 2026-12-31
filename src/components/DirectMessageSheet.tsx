@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { markThreadRead } from '../lib/dmState';
+import { notifyDm } from '../lib/notifications';
 import { errorMessage, supabase, type Post, type Profile } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { Avatar } from './ui';
@@ -118,13 +119,18 @@ export function DirectMessageSheet({
     setSending(true);
     setError(null);
     try {
-      const { error: insErr } = await supabase.from('messages').insert({
-        sender_id: currentUserId,
-        recipient_id: friend.id,
-        post_id: replyPost?.id ?? null,
-        body: text,
-      });
+      const { data: inserted, error: insErr } = await supabase
+        .from('messages')
+        .insert({
+          sender_id: currentUserId,
+          recipient_id: friend.id,
+          post_id: replyPost?.id ?? null,
+          body: text,
+        })
+        .select('id')
+        .single();
       if (insErr) throw insErr;
+      if (inserted?.id) notifyDm(inserted.id);
       setDraft('');
       setReplyPost(null);
       await load();
