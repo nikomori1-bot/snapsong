@@ -35,6 +35,7 @@ import { useTheme } from '../lib/theme';
 import { BlurTargetContextProvider, GlassView } from '../components/GlassView';
 import { CommentsSheet } from '../components/CommentsSheet';
 import { DirectMessageSheet, SendIcon } from '../components/DirectMessageSheet';
+import { ExpandableCaption } from '../components/ExpandableCaption';
 import { FriendHistorySheet } from '../components/FriendHistorySheet';
 import { LikeButton } from '../components/LikeButton';
 import { PhotoViewerModal } from '../components/PhotoViewerModal';
@@ -328,6 +329,7 @@ function FeedSlide({
             trackViewUrl={item.track_view_url}
             overMedia
           />
+          <ExpandableCaption caption={item.caption} overMedia />
         </View>
       </BlurTargetContextProvider>
     </View>

@@ -12,8 +12,8 @@ import {
 import { Image } from 'expo-image';
 import * as MediaLibrary from 'expo-media-library';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { israelHourOn } from '../lib/israelTime';
 import { useTheme } from '../lib/theme';
-import { Button } from './ui';
 import { radius, space } from '../theme';
 
 type ThumbItem = {
@@ -21,14 +21,14 @@ type ThumbItem = {
   uri: string;
 };
 
-const PAGE_SIZE = 60;
+const FETCH_LIMIT = 120;
 const GAP = 2;
 const COLS = 3;
 
 export function LibraryPickerModal({
   visible,
   onSelect,
-  onOpenSystemPicker,
+  onOpenSystemPicker: _onOpenSystemPicker,
   onClose,
 }: {
   visible: boolean;
@@ -43,32 +43,33 @@ export function LibraryPickerModal({
 
   const [items, setItems] = useState<ThumbItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [holdPreviewUri, setHoldPreviewUri] = useState<string | null>(null);
 
-  const fetchPage = useCallback(async (offset: number, replace: boolean) => {
+  const loadTodayPhotos = useCallback(async () => {
+    const startOfTodayMs = israelHourOn(0, 0).getTime();
     const assets = await new MediaLibrary.Query()
       .eq(MediaLibrary.AssetField.MEDIA_TYPE, MediaLibrary.MediaType.IMAGE)
       .orderBy({ key: MediaLibrary.AssetField.CREATION_TIME, ascending: false })
-      .limit(PAGE_SIZE)
-      .offset(offset)
+      .limit(FETCH_LIMIT)
       .exe();
 
-    const mapped: ThumbItem[] = await Promise.all(
-      assets.map(async (asset) => {
-        try {
-          const uri = await asset.getUri();
-          return { id: asset.id, uri };
-        } catch {
-          return { id: asset.id, uri: asset.id };
-        }
-      }),
-    );
+    const todaysAssets: ThumbItem[] = [];
+    for (const asset of assets) {
+      const rawTime = await asset.getCreationTime();
+      if (rawTime == null) continue;
+      // Normalize seconds vs milliseconds across Android/iOS media stores.
+      const createdMs = rawTime > 1e12 ? rawTime : rawTime * 1000;
+      if (createdMs < startOfTodayMs) break; // sorted newest-first
+      try {
+        const uri = await asset.getUri();
+        todaysAssets.push({ id: asset.id, uri });
+      } catch {
+        todaysAssets.push({ id: asset.id, uri: asset.id });
+      }
+    }
 
-    setHasMore(assets.length === PAGE_SIZE);
-    setItems((prev) => (replace ? mapped : [...prev, ...mapped]));
+    setItems(todaysAssets);
   }, []);
 
   useEffect(() => {
@@ -83,13 +84,13 @@ export function LibraryPickerModal({
       .then(async (perm) => {
         if (cancelled) return;
         if (!perm.granted) {
-          setError('Photo library permission is needed to browse photos.');
+          setError('Photo library permission is needed to show photos taken today.');
           return;
         }
-        await fetchPage(0, true);
+        await loadTodayPhotos();
       })
       .catch(() => {
-        if (!cancelled) setError("Couldn't load your photo library.");
+        if (!cancelled) setError("Couldn't load today's photos.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -97,19 +98,7 @@ export function LibraryPickerModal({
     return () => {
       cancelled = true;
     };
-  }, [visible, fetchPage]);
-
-  async function loadMore() {
-    if (loading || loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    try {
-      await fetchPage(items.length, false);
-    } catch {
-      setHasMore(false);
-    } finally {
-      setLoadingMore(false);
-    }
-  }
+  }, [visible, loadTodayPhotos]);
 
   return (
     <Modal
@@ -125,18 +114,10 @@ export function LibraryPickerModal({
             <Text style={[styles.headerBtn, { color: colors.textDim }]}>Cancel</Text>
           </Pressable>
           <View style={{ alignItems: 'center' }}>
-            <Text style={[styles.title, { color: colors.text }]}>Photos</Text>
+            <Text style={[styles.title, { color: colors.text }]}>Today's photos</Text>
             <Text style={{ color: colors.textDim, fontSize: 11 }}>Hold any photo to preview</Text>
           </View>
-          <Pressable
-            onPress={() => {
-              onClose();
-              onOpenSystemPicker();
-            }}
-            hitSlop={10}
-          >
-            <Text style={[styles.headerBtn, { color: colors.accent }]}>Albums</Text>
-          </Pressable>
+          <View style={{ width: 52 }} />
         </View>
 
         {loading ? (
@@ -145,40 +126,30 @@ export function LibraryPickerModal({
           </View>
         ) : error ? (
           <View style={styles.center}>
-            <Text style={{ color: colors.textDim, fontSize: 14, textAlign: 'center', marginBottom: space(4) }}>
+            <Text style={{ color: colors.textDim, fontSize: 14, textAlign: 'center' }}>
               {error}
             </Text>
-            <Button
-              label="Open system picker"
-              onPress={() => {
-                onClose();
-                onOpenSystemPicker();
-              }}
-            />
           </View>
         ) : (
           <FlatList
             data={items}
             keyExtractor={(item) => item.id}
             numColumns={COLS}
-            onEndReached={loadMore}
-            onEndReachedThreshold={0.5}
             contentContainerStyle={{
               padding: GAP,
+              flexGrow: 1,
               paddingBottom: Math.max(insets.bottom, space(4)),
             }}
-            columnWrapperStyle={{ gap: GAP, marginBottom: GAP }}
+            columnWrapperStyle={items.length > 0 ? { gap: GAP, marginBottom: GAP } : undefined}
             ListEmptyComponent={
               <View style={styles.center}>
-                <Text style={{ color: colors.textDim, fontSize: 14 }}>No photos found.</Text>
+                <Text style={{ color: colors.text, fontSize: 16, fontWeight: '600', marginBottom: 6 }}>
+                  No photos taken today
+                </Text>
+                <Text style={{ color: colors.textDim, fontSize: 13, textAlign: 'center', lineHeight: 19 }}>
+                  Only photos taken today can be shared here. Take a new photo with the camera instead!
+                </Text>
               </View>
-            }
-            ListFooterComponent={
-              loadingMore ? (
-                <View style={{ paddingVertical: space(4), alignItems: 'center' }}>
-                  <ActivityIndicator color={colors.accent} size="small" />
-                </View>
-              ) : undefined
             }
             renderItem={({ item }) => (
               <Pressable
@@ -243,7 +214,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   title: { fontSize: 16, fontWeight: '700' },
-  headerBtn: { fontSize: 15, fontWeight: '600' },
+  headerBtn: { fontSize: 15, fontWeight: '600', width: 52 },
   center: {
     flex: 1,
     alignItems: 'center',

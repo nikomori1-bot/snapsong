@@ -17,6 +17,7 @@ import {
 } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { CommentButton, CommentsSheet } from '../components/CommentsSheet';
+import { ExpandableCaption } from '../components/ExpandableCaption';
 import { LikeButton } from '../components/LikeButton';
 import { MonthlyRecapModal } from '../components/MonthlyRecapModal';
 import { PhotoViewerModal } from '../components/PhotoViewerModal';
@@ -318,6 +319,7 @@ export function HistoryCard({
         previewUrl={post.preview_url}
         trackViewUrl={post.track_view_url}
       />
+      <ExpandableCaption caption={post.caption} />
 
       <PhotoViewerModal
         visible={viewerOpen}

@@ -7,6 +7,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { Track } from '../lib/itunes';
 import type { Profile } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
+import { ExpandableCaption } from './ExpandableCaption';
 import { BlurTargetContextProvider, GlassView } from './GlassView';
 import { SongRow } from './SongRow';
 import { Avatar, Button } from './ui';
@@ -16,6 +17,7 @@ export function PostPreviewModal({
   visible,
   photoUri,
   track,
+  caption,
   me,
   posting = false,
   onShare,
@@ -24,6 +26,7 @@ export function PostPreviewModal({
   visible: boolean;
   photoUri: string | null;
   track: Track | null;
+  caption?: string | null;
   me?: Profile | null;
   posting?: boolean;
   onShare?: () => void;
@@ -112,6 +115,7 @@ export function PostPreviewModal({
                 overMedia
               />
             ) : null}
+            <ExpandableCaption caption={caption} overMedia />
             {onShare && track?.previewUrl ? (
               <Button
                 label="Share with friends"

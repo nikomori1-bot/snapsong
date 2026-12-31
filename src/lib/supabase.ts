@@ -37,6 +37,7 @@ export type Post = {
   artwork_url: string | null;
   preview_url: string;
   track_view_url: string | null;
+  caption?: string | null;
   created_at: string;
 };
 

@@ -36,16 +36,17 @@ const DRAFT_TTL_MS = 10 * 60 * 1000; // Keep unsent drafts for 10 minutes.
 type DraftPost = {
   photoUri: string | null;
   track: Track | null;
+  caption?: string;
   savedAt: number;
 };
 
-async function saveDraft(photoUri: string | null, track: Track | null) {
+async function saveDraft(photoUri: string | null, track: Track | null, caption = '') {
   try {
-    if (!photoUri && !track) {
+    if (!photoUri && !track && !caption.trim()) {
       await AsyncStorage.removeItem(DRAFT_KEY);
       return;
     }
-    const payload: DraftPost = { photoUri, track, savedAt: Date.now() };
+    const payload: DraftPost = { photoUri, track, caption, savedAt: Date.now() };
     await AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
   } catch {
     // Non-fatal; posting still works without draft persistence.
@@ -67,6 +68,8 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
   const { current: currentAudio, toggle: toggleAudio, stop } = useAudio();
   const [photo, setPhoto] = useState<string | null>(null);
   const [track, setTrack] = useState<Track | null>(null);
+  const [caption, setCaption] = useState('');
+  const [captionFocused, setCaptionFocused] = useState(false);
   const [draftNote, setDraftNote] = useState<string | null>(null);
   const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const [postPreviewOpen, setPostPreviewOpen] = useState(false);
@@ -91,7 +94,7 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
     };
   }, []);
 
-  // Restore any unsent draft photo/song saved within the last 10 minutes.
+  // Restore any unsent draft photo/song/caption saved within the last 10 minutes.
   useEffect(() => {
     let cancelled = false;
     AsyncStorage.getItem(DRAFT_KEY)
@@ -109,6 +112,10 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
         }
         if (draft.track?.previewUrl) {
           setTrack(draft.track);
+          restored = true;
+        }
+        if (draft.caption?.trim()) {
+          setCaption(draft.caption);
           restored = true;
         }
         if (restored) {
@@ -149,7 +156,7 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
   function applyPickedUri(pickedUri: string) {
     const storedUri = persistDraftPhoto(pickedUri, photo);
     setPhoto(storedUri);
-    saveDraft(storedUri, track);
+    saveDraft(storedUri, track, caption);
   }
 
   function openLibrary() {
@@ -188,7 +195,7 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
     stop();
     setTrack(next);
     setDraftNote(null);
-    saveDraft(photo, next);
+    saveDraft(photo, next, caption);
   }
 
   async function removePhoto() {
@@ -196,7 +203,7 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
     setPhoto(null);
     setDraftNote(null);
     deleteDraftPhoto(old);
-    await saveDraft(null, track);
+    await saveDraft(null, track, caption);
   }
 
   async function share() {
@@ -213,30 +220,40 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
         .upload(path, bytes, { contentType: 'image/jpeg', upsert: false });
       if (upErr) throw upErr;
 
-      const { data, error: insErr } = await supabase
+      const baseRow: Record<string, unknown> = {
+        user_id: userId,
+        photo_path: path,
+        track_id: track.trackId,
+        track_name: track.trackName,
+        artist_name: track.artistName,
+        artwork_url: largeArtwork(track.artworkUrl100) ?? null,
+        preview_url: track.previewUrl,
+        track_view_url: track.trackViewUrl ?? null,
+      };
+      const cleanCaption = caption.trim() || null;
+
+      let res = await supabase
         .from('posts')
-        .insert({
-          user_id: userId,
-          photo_path: path,
-          track_id: track.trackId,
-          track_name: track.trackName,
-          artist_name: track.artistName,
-          artwork_url: largeArtwork(track.artworkUrl100) ?? null,
-          preview_url: track.previewUrl,
-          track_view_url: track.trackViewUrl ?? null,
-        })
+        .insert(cleanCaption ? { ...baseRow, caption: cleanCaption } : baseRow)
         .select('id')
         .single();
-      if (insErr) {
-        await supabase.storage.from('photos').remove([path]);
-        if (insErr.code === '23505') throw new Error("You've already posted today. A new day starts at midnight Israel time.");
-        throw insErr;
+
+      // Fall back cleanly if the caption column hasn't been added to Supabase yet.
+      if (res.error && cleanCaption && res.error.message?.includes('caption')) {
+        res = await supabase.from('posts').insert(baseRow).select('id').single();
       }
 
-      notifyFriends(data.id);
+      if (res.error) {
+        await supabase.storage.from('photos').remove([path]);
+        if (res.error.code === '23505') throw new Error("You've already posted today. A new day starts at midnight Israel time.");
+        throw res.error;
+      }
+
+      notifyFriends(res.data.id);
       await clearDraft(photo);
       setPhoto(null);
       setTrack(null);
+      setCaption('');
       setDraftNote(null);
       setQuery('');
       onPosted();
@@ -248,6 +265,7 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
   }
 
   const isSearchingSong = keyboardOpen && !track;
+  const isEditingCaption = keyboardOpen && captionFocused;
   const needSongNow = !!photo && !track;
 
   return (
@@ -276,7 +294,7 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
         </View>
       ) : null}
 
-      {!isSearchingSong ? (
+      {!isSearchingSong && !isEditingCaption ? (
         <View style={{ marginTop: space(4), gap: space(2) }}>
           <View style={styles.stepRow}>
             <Text style={[styles.stepLabel, { color: photo ? colors.accent : colors.text }]}>
@@ -393,7 +411,7 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
         </View>
       ) : null}
 
-      {track ? (
+      {track && !isEditingCaption ? (
         <View style={{ marginTop: space(4), gap: space(2) }}>
           <View style={styles.stepRow}>
             <Text style={[styles.stepLabel, { color: colors.accent }]}>2 · SONG</Text>
@@ -567,6 +585,40 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
         </View>
       )}
 
+      {track && !isSearchingSong ? (
+        <View style={{ marginTop: space(3), gap: space(2) }}>
+          <View style={styles.stepRow}>
+            <Text style={[styles.stepLabel, { color: caption.trim() ? colors.accent : colors.textDim }]}>
+              3 · CAPTION (OPTIONAL)
+            </Text>
+            {caption.length > 0 ? (
+              <Text style={{ color: colors.textDim, fontSize: 11 }}>{caption.length}/280</Text>
+            ) : null}
+          </View>
+          <TextInput
+            value={caption}
+            onChangeText={(t) => {
+              setCaption(t);
+              saveDraft(photo, track, t);
+            }}
+            onFocus={() => setCaptionFocused(true)}
+            onBlur={() => setCaptionFocused(false)}
+            placeholder="Write a caption…"
+            placeholderTextColor={colors.textDim}
+            multiline
+            maxLength={280}
+            style={[
+              styles.captionInput,
+              {
+                backgroundColor: colors.surface,
+                color: colors.text,
+                borderColor: captionFocused ? colors.accent : colors.border,
+              },
+            ]}
+          />
+        </View>
+      ) : null}
+
       {track ? <View style={{ flex: 1 }} /> : null}
       {error ? (
         <View style={[styles.alertError, { backgroundColor: colors.dangerSoft }]}>
@@ -605,6 +657,7 @@ export function PostScreen({ userId, me, onPosted }: { userId: string; me?: Prof
         visible={postPreviewOpen}
         photoUri={photo}
         track={track}
+        caption={caption}
         me={me}
         posting={posting}
         onShare={share}
@@ -749,6 +802,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pickPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill },
+  captionInput: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: space(3),
+    paddingVertical: space(2),
+    minHeight: 46,
+    maxHeight: 110,
+    fontSize: 15,
+    textAlignVertical: 'top',
+  },
   alertError: {
     borderRadius: radius.sm,
     paddingHorizontal: space(3),
