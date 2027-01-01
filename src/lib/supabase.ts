@@ -273,6 +273,61 @@ export async function fetchProfileStats(targetUserId: string): Promise<ProfileSt
   };
 }
 
+export type WeeklyPostChangeStatus = {
+  week_start: string;
+  used: boolean;
+  action: 'edit' | 'delete' | null;
+  post_date: string | null;
+  used_at: string | null;
+};
+
+export async function fetchWeeklyPostChangeStatus(): Promise<WeeklyPostChangeStatus | null> {
+  const { data, error } = await supabase.rpc('get_weekly_post_change_status');
+  if (error || !data) return null;
+  const row = data as Partial<WeeklyPostChangeStatus>;
+  return {
+    week_start: typeof row.week_start === 'string' ? row.week_start : '',
+    used: !!row.used,
+    action: row.action === 'edit' || row.action === 'delete' ? row.action : null,
+    post_date: typeof row.post_date === 'string' ? row.post_date : null,
+    used_at: typeof row.used_at === 'string' ? row.used_at : null,
+  };
+}
+
+export async function editMyPost(params: {
+  postId: string;
+  photoPath: string;
+  trackId: number;
+  trackName: string;
+  artistName: string;
+  artworkUrl: string | null;
+  previewUrl: string;
+  trackViewUrl: string | null;
+  caption: string | null;
+}): Promise<{ post: Post; old_photo_path: string }> {
+  const { data, error } = await supabase.rpc('edit_my_post', {
+    target_post_id: params.postId,
+    new_photo_path: params.photoPath,
+    new_track_id: params.trackId,
+    new_track_name: params.trackName,
+    new_artist_name: params.artistName,
+    new_artwork_url: params.artworkUrl,
+    new_preview_url: params.previewUrl,
+    new_track_view_url: params.trackViewUrl,
+    new_caption: params.caption,
+  });
+  if (error) throw error;
+  return data as { post: Post; old_photo_path: string };
+}
+
+export async function deleteMyPost(
+  postId: string,
+): Promise<{ deleted: boolean; photo_path: string; post_date: string; was_today: boolean }> {
+  const { data, error } = await supabase.rpc('delete_my_post', { target_post_id: postId });
+  if (error) throw error;
+  return data as { deleted: boolean; photo_path: string; post_date: string; was_today: boolean };
+}
+
 export function errorMessage(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
   return 'Something went wrong';

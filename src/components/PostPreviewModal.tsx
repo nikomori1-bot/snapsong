@@ -1,10 +1,11 @@
-import { useRef, type ComponentRef } from 'react';
+import { useEffect, useRef, type ComponentRef } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import type { Track } from '../lib/itunes';
+import { useAudio } from '../lib/audio';
+import { largeArtwork, type Track } from '../lib/itunes';
 import type { Profile } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { ExpandableCaption } from './ExpandableCaption';
@@ -20,6 +21,7 @@ export function PostPreviewModal({
   caption,
   me,
   posting = false,
+  shareLabel = 'Share with friends',
   onShare,
   onClose,
 }: {
@@ -29,12 +31,27 @@ export function PostPreviewModal({
   caption?: string | null;
   me?: Profile | null;
   posting?: boolean;
+  shareLabel?: string;
   onShare?: () => void;
   onClose: () => void;
 }) {
   const { colors } = useTheme();
+  const { play, stop } = useAudio();
   const insets = useSafeAreaInsets();
   const targetRef = useRef<ComponentRef<typeof View> | null>(null);
+
+  const playKey = track ? `post-preview-${track.trackId}` : null;
+  const previewUrl = track?.previewUrl ?? null;
+
+  useEffect(() => {
+    if (visible && photoUri && playKey && previewUrl) {
+      play(playKey, previewUrl);
+    } else if (!visible) {
+      stop();
+    }
+  }, [visible, photoUri, playKey, previewUrl, play, stop]);
+
+  const artworkUrl = track ? (largeArtwork(track.artworkUrl100) ?? track.artworkUrl100) : null;
 
   return (
     <Modal
@@ -42,7 +59,10 @@ export function PostPreviewModal({
       animationType="fade"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        stop();
+        onClose();
+      }}
     >
       <View style={styles.screen}>
         <BlurTargetView ref={targetRef} style={StyleSheet.absoluteFill}>
@@ -66,14 +86,14 @@ export function PostPreviewModal({
             </Svg>
           </View>
           <View pointerEvents="none" style={styles.bottomScrim}>
-            <Svg width="100%" height={240} viewBox="0 0 100 240" preserveAspectRatio="none">
+            <Svg width="100%" height={260} viewBox="0 0 100 260" preserveAspectRatio="none">
               <Defs>
                 <LinearGradient id="prevBotGrad" x1="0" y1="0" x2="0" y2="1">
                   <Stop offset="0" stopColor="#000000" stopOpacity="0" />
-                  <Stop offset="1" stopColor="#000000" stopOpacity="0.72" />
+                  <Stop offset="1" stopColor="#000000" stopOpacity="0.78" />
                 </LinearGradient>
               </Defs>
-              <Rect x="0" y="0" width="100" height="240" fill="url(#prevBotGrad)" />
+              <Rect x="0" y="0" width="100" height="260" fill="url(#prevBotGrad)" />
             </Svg>
           </View>
         </BlurTargetView>
@@ -94,7 +114,10 @@ export function PostPreviewModal({
 
             <GlassView borderRadius={radius.pill} overMedia intensity={28}>
               <Pressable
-                onPress={onClose}
+                onPress={() => {
+                  stop();
+                  onClose();
+                }}
                 style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.78 }]}
                 hitSlop={6}
               >
@@ -104,22 +127,27 @@ export function PostPreviewModal({
           </View>
 
           <View style={[styles.bottom, { bottom: Math.max(insets.bottom, 16) + 12 }]}>
-            {track?.previewUrl ? (
+            {track ? (
               <SongRow
-                playKey={`post-preview-${track.trackId}`}
+                playKey={playKey!}
                 trackName={track.trackName}
                 artistName={track.artistName}
-                artworkUrl={track.artworkUrl100}
-                previewUrl={track.previewUrl}
+                artworkUrl={artworkUrl}
+                previewUrl={track.previewUrl ?? ''}
                 trackViewUrl={track.trackViewUrl}
                 overMedia
               />
-            ) : null}
+            ) : (
+              <GlassView borderRadius={radius.lg} overMedia intensity={26}>
+                <Text style={styles.missingSongText}>Pick a song to complete your post preview.</Text>
+              </GlassView>
+            )}
             <ExpandableCaption caption={caption} overMedia />
             {onShare && track?.previewUrl ? (
               <Button
-                label="Share with friends"
+                label={shareLabel}
                 onPress={() => {
+                  stop();
                   onClose();
                   onShare();
                 }}
@@ -139,11 +167,13 @@ export function PostPreviewModal({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000000' },
   topScrim: { position: 'absolute', top: 0, left: 0, right: 0, height: 140 },
-  bottomScrim: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 240 },
+  bottomScrim: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 260 },
   top: {
     position: 'absolute',
     left: 14,
     right: 14,
+    zIndex: 10,
+    elevation: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -181,5 +211,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 14,
     right: 14,
+    zIndex: 10,
+    elevation: 10,
+  },
+  missingSongText: {
+    color: 'rgba(255,255,255,0.88)',
+    fontSize: 13,
+    fontWeight: '500',
+    textAlign: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
 });

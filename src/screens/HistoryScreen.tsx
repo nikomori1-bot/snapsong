@@ -33,12 +33,14 @@ export function HistoryScreen({
   userId,
   refreshKey,
   onFriendAdded,
+  onManagePost,
   onRefresh,
 }: {
   active: boolean;
   userId: string;
   refreshKey: number;
   onFriendAdded?: () => void;
+  onManagePost?: (post: Post & { photoUrl?: string }) => void;
   onRefresh?: () => Promise<void>;
 }) {
   const { colors } = useTheme();
@@ -238,6 +240,7 @@ export function HistoryScreen({
             likeCount={likeCounts[item.id] ?? 0}
             onToggleLike={() => handleToggleLike(item.id)}
             onOpenComments={() => setActiveCommentPost(item)}
+            onManage={onManagePost ? () => onManagePost(item) : undefined}
           />
         )}
       />
@@ -269,6 +272,7 @@ export function HistoryCard({
   likeCount = 0,
   onToggleLike,
   onOpenComments,
+  onManage,
 }: {
   post: Item;
   commentCount?: number;
@@ -276,6 +280,7 @@ export function HistoryCard({
   likeCount?: number;
   onToggleLike?: () => void;
   onOpenComments?: () => void;
+  onManage?: () => void;
 }) {
   const { colors } = useTheme();
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -285,6 +290,21 @@ export function HistoryCard({
       <View style={styles.cardHeader}>
         <Text style={[styles.date, { color: colors.textDim }]}>{formatDay(post.post_date)}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
+          {onManage ? (
+            <Pressable
+              onPress={onManage}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Edit or delete post"
+              style={({ pressed }) => [
+                styles.manageBtn,
+                { backgroundColor: colors.surfaceHigh, borderColor: colors.border },
+                pressed && { opacity: 0.75 },
+              ]}
+            >
+              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>Edit</Text>
+            </Pressable>
+          ) : null}
           {onToggleLike ? (
             <LikeButton liked={liked} count={likeCount} onPress={onToggleLike} />
           ) : null}
@@ -349,6 +369,12 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   countPillText: { fontSize: 12, fontWeight: '700' },
+  manageBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   card: {
     gap: space(3),
     borderRadius: 26,

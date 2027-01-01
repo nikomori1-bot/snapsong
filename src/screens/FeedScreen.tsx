@@ -83,6 +83,7 @@ function FeedSlide({
   onReplyPrivately,
   onOpenPhoto,
   onOpenProfile,
+  onEditMyPost,
   onGoPost,
 }: {
   item: PostWithAuthor;
@@ -103,6 +104,7 @@ function FeedSlide({
   onReplyPrivately?: () => void;
   onOpenPhoto: () => void;
   onOpenProfile?: () => void;
+  onEditMyPost?: () => void;
   onGoPost: () => void;
 }) {
   const { colors } = useTheme();
@@ -295,6 +297,27 @@ function FeedSlide({
               </Pressable>
             </GlassView>
 
+            {onEditMyPost ? (
+              <GlassView borderRadius={radius.pill} overMedia intensity={28}>
+                <Pressable
+                  onPress={onEditMyPost}
+                  style={({ pressed }) => [styles.replyCapsule, pressed && { opacity: 0.78 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit or delete post"
+                  hitSlop={6}
+                >
+                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                    <Path
+                      d="M5 12h.01M12 12h.01M19 12h.01"
+                      stroke="#FFFFFF"
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                    />
+                  </Svg>
+                </Pressable>
+              </GlassView>
+            ) : null}
+
             {onReplyPrivately ? (
               <GlassView borderRadius={radius.pill} overMedia intensity={28}>
                 <Pressable
@@ -356,6 +379,7 @@ function DayFeedPage({
   onReplyPrivately,
   onOpenPhoto,
   onOpenProfile,
+  onManagePost,
   onGoPost,
 }: {
   day: DayGroup;
@@ -377,6 +401,7 @@ function DayFeedPage({
   onReplyPrivately: (post: PostWithAuthor) => void;
   onOpenPhoto: (post: PostWithAuthor) => void;
   onOpenProfile: (post: PostWithAuthor) => void;
+  onManagePost?: (post: PostWithAuthor) => void;
   onGoPost: () => void;
 }) {
   const { colors } = useTheme();
@@ -469,6 +494,9 @@ function DayFeedPage({
               onOpenProfile={
                 post.user_id !== userId && post.author ? () => onOpenProfile(post) : undefined
               }
+              onEditMyPost={
+                post.user_id === userId && onManagePost ? () => onManagePost(post) : undefined
+              }
               onGoPost={onGoPost}
             />
           );
@@ -503,6 +531,7 @@ export function FeedScreen({
   onGoPost,
   onGoFriends,
   onFriendAdded,
+  onManagePost,
   onRefresh,
 }: {
   active: boolean;
@@ -512,6 +541,7 @@ export function FeedScreen({
   onGoPost: () => void;
   onGoFriends: () => void;
   onFriendAdded?: () => void;
+  onManagePost?: (post: PostWithAuthor) => void;
   onRefresh?: () => Promise<void>;
 }) {
   const { colors } = useTheme();
@@ -815,6 +845,7 @@ export function FeedScreen({
                 friend_code: '',
               });
             }}
+            onManagePost={onManagePost}
             onGoPost={onGoPost}
           />
         )}

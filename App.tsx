@@ -15,6 +15,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { BlurTargetView } from 'expo-blur';
 import * as ExpoLinking from 'expo-linking';
@@ -26,17 +27,28 @@ import { AudioProvider, useAudio } from './src/lib/audio';
 import { fetchDmSummaries } from './src/lib/dmState';
 import { registerPushToken, scheduleReminders, setupNotifications } from './src/lib/notifications';
 import { checkForUpdate, type LatestRelease } from './src/lib/updates';
-import { fetchIncomingRequestCount, supabase, withPhotoUrls, type Post, type Profile } from './src/lib/supabase';
+import {
+  fetchIncomingRequestCount,
+  fetchWeeklyPostChangeStatus,
+  supabase,
+  withPhotoUrls,
+  type Post,
+  type Profile,
+  type WeeklyPostChangeStatus,
+} from './src/lib/supabase';
 import { ThemeProvider, useTheme } from './src/lib/theme';
 import { SignInScreen } from './src/screens/SignInScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
 import { PostScreen } from './src/screens/PostScreen';
 import { HistoryCard, HistoryScreen } from './src/screens/HistoryScreen';
 import { FriendsScreen, addFriendByCode, parseFriendCode } from './src/screens/FriendsScreen';
+import { EditPostModal } from './src/components/EditPostModal';
 import { BlurTargetContextProvider, GlassView } from './src/components/GlassView';
 import { SettingsSheet } from './src/components/SettingsSheet';
 import { Button } from './src/components/ui';
 import { TAB_BAR_CLEARANCE, radius, space } from './src/theme';
+
+const WEEKLY_EDIT_BANNER_KEY = 'snapsong.seenWeeklyEditBanner.v1';
 
 function TabIcon({ tab, color }: { tab: Tab; color: string }) {
   if (tab === 'feed') {
@@ -145,6 +157,9 @@ function Main({ userId }: { userId: string }) {
   const [banner, setBanner] = useState<string | null>(null);
   const [hasUnreadDms, setHasUnreadDms] = useState(false);
   const [pendingReqCount, setPendingReqCount] = useState(0);
+  const [weeklyStatus, setWeeklyStatus] = useState<WeeklyPostChangeStatus | null>(null);
+  const [editingPost, setEditingPost] = useState<(Post & { photoUrl?: string }) | null>(null);
+  const [showWeeklyEditBanner, setShowWeeklyEditBanner] = useState(false);
 
   useEffect(() => {
     const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -155,6 +170,24 @@ function Main({ userId }: { userId: string }) {
       s.remove();
       h.remove();
     };
+  }, []);
+
+  useEffect(() => {
+    AsyncStorage.getItem(WEEKLY_EDIT_BANNER_KEY)
+      .then((val) => {
+        if (!val) setShowWeeklyEditBanner(true);
+      })
+      .catch(() => {});
+  }, []);
+
+  const dismissWeeklyEditBanner = useCallback(() => {
+    setShowWeeklyEditBanner(false);
+    AsyncStorage.setItem(WEEKLY_EDIT_BANNER_KEY, '1').catch(() => {});
+  }, []);
+
+  const loadWeeklyStatus = useCallback(async () => {
+    const status = await fetchWeeklyPostChangeStatus();
+    setWeeklyStatus(status);
   }, []);
 
   const loadMe = useCallback(async () => {
@@ -179,6 +212,7 @@ function Main({ userId }: { userId: string }) {
     await Promise.all([
       loadMe(),
       loadToday(),
+      loadWeeklyStatus(),
       checkForUpdate().then((u) => {
         if (u) setUpdate(u);
       }),
@@ -186,11 +220,12 @@ function Main({ userId }: { userId: string }) {
       fetchIncomingRequestCount(userId).then(setPendingReqCount).catch(() => {}),
     ]);
     setRefreshKey((k) => k + 1);
-  }, [loadMe, loadToday, userId]);
+  }, [loadMe, loadToday, loadWeeklyStatus, userId]);
 
   useEffect(() => {
     loadMe();
     loadToday();
+    loadWeeklyStatus();
     checkForUpdate().then(setUpdate);
     fetchDmSummaries(userId).then((r) => setHasUnreadDms(r.unreadIds.size > 0));
     fetchIncomingRequestCount(userId).then(setPendingReqCount).catch(() => {});
@@ -199,6 +234,7 @@ function Main({ userId }: { userId: string }) {
     });
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
+        loadWeeklyStatus();
         checkForUpdate().then((u) => {
           if (u) setUpdate(u);
         });
@@ -207,7 +243,7 @@ function Main({ userId }: { userId: string }) {
       }
     });
     return () => sub.remove();
-  }, [loadMe, loadToday, userId]);
+  }, [loadMe, loadToday, loadWeeklyStatus, userId]);
 
   const url = ExpoLinking.useLinkingURL();
   useEffect(() => {
@@ -315,6 +351,7 @@ function Main({ userId }: { userId: string }) {
                 onGoPost={() => go('post')}
                 onGoFriends={() => go('friends')}
                 onFriendAdded={() => setRefreshKey((k) => k + 1)}
+                onManagePost={setEditingPost}
                 onRefresh={refreshApp}
               />
             </View>
@@ -341,7 +378,26 @@ function Main({ userId }: { userId: string }) {
                   <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space(1), marginBottom: space(4) }}>
                     You've posted today. Next post opens at midnight Israel time.
                   </Text>
-                  <HistoryCard post={todayPost} />
+                  <HistoryCard post={todayPost} onManage={() => setEditingPost(todayPost)} />
+                  <View style={[styles.weeklyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>
+                      {weeklyStatus?.used
+                        ? 'Weekly post change used'
+                        : '1 weekly post change available'}
+                    </Text>
+                    <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+                      {weeklyStatus?.used
+                        ? 'Resets Sunday Israel time.'
+                        : 'Change or delete one post each week. Resets Sunday.'}
+                    </Text>
+                    <Button
+                      label={weeklyStatus?.used ? 'Used for this week' : 'Edit or delete post'}
+                      variant="secondary"
+                      disabled={!!weeklyStatus?.used}
+                      onPress={() => setEditingPost(todayPost)}
+                      style={{ marginTop: space(3), minHeight: 42 }}
+                    />
+                  </View>
                 </ScrollView>
               ) : (
                 <PostScreen
@@ -370,6 +426,7 @@ function Main({ userId }: { userId: string }) {
                 userId={userId}
                 refreshKey={refreshKey}
                 onFriendAdded={() => setRefreshKey((k) => k + 1)}
+                onManagePost={setEditingPost}
                 onRefresh={refreshApp}
               />
             </View>
@@ -397,16 +454,21 @@ function Main({ userId }: { userId: string }) {
           </ScrollView>
         </BlurTargetView>
 
-        {/* Floating Liquid Glass update / friend banner */}
-        {update || banner ? (
+        {/* Floating Liquid Glass update / friend / one-time feature banner */}
+        {update || banner || showWeeklyEditBanner ? (
           <View pointerEvents="box-none" style={[styles.bannerWrap, { top: insets.top + space(2) }]}>
             <GlassView borderRadius={radius.lg} overMedia={overMedia} style={styles.banner}>
-              <Text style={{ color: overMedia ? '#FFFFFF' : colors.text, fontSize: 14, fontWeight: '500', flex: 1 }}>
-                {banner ?? (Platform.OS === 'web' ? 'New update ready.' : `Update ${update?.versionName} is ready.`)}
+              <Text style={{ color: overMedia ? '#FFFFFF' : colors.text, fontSize: 13, fontWeight: '500', flex: 1, lineHeight: 18 }}>
+                {banner
+                  ?? (update
+                    ? Platform.OS === 'web'
+                      ? 'New update ready.'
+                      : `Update ${update.versionName} is ready.`
+                    : 'New: You now get 1 weekly option to change or delete a post. Resets Sunday.')}
               </Text>
               {banner ? (
                 <Button label="OK" variant="ghost" onPress={() => setBanner(null)} />
-              ) : (
+              ) : update ? (
                 <Button
                   label={Platform.OS === 'web' ? 'Reload' : 'Update'}
                   onPress={() => {
@@ -417,6 +479,13 @@ function Main({ userId }: { userId: string }) {
                     }
                   }}
                   style={{ minHeight: 38, paddingHorizontal: space(4) }}
+                />
+              ) : (
+                <Button
+                  label="Got it"
+                  variant="ghost"
+                  onPress={dismissWeeklyEditBanner}
+                  style={{ minHeight: 36, paddingHorizontal: space(3) }}
                 />
               )}
             </GlassView>
@@ -476,6 +545,30 @@ function Main({ userId }: { userId: string }) {
           </View>
         ) : null}
 
+        <EditPostModal
+          visible={!!editingPost}
+          post={editingPost}
+          userId={userId}
+          me={me}
+          weeklyStatus={weeklyStatus}
+          onClose={() => setEditingPost(null)}
+          onSaved={async () => {
+            await Promise.all([loadToday(), loadWeeklyStatus()]);
+            setRefreshKey((k) => k + 1);
+            setBanner('Post updated.');
+          }}
+          onDeleted={async (wasToday) => {
+            await Promise.all([loadToday(), loadWeeklyStatus()]);
+            setRefreshKey((k) => k + 1);
+            if (wasToday) {
+              setBanner('Post deleted. You can post a new one for today.');
+              go('post');
+            } else {
+              setBanner('Post deleted.');
+            }
+          }}
+        />
+
         <SettingsSheet
           visible={settingsOpen}
           me={me}
@@ -495,6 +588,12 @@ function Main({ userId }: { userId: string }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   pageTitle: { fontSize: 34, fontWeight: '700', letterSpacing: -0.8 },
+  weeklyCard: {
+    marginTop: space(4),
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space(4),
+  },
   tabWrap: {
     position: 'absolute',
     left: 14,
