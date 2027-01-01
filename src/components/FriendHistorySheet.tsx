@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -13,12 +12,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
+import { BLOCK_MESSAGE, confirmAction, showNotice } from '../lib/dialogs';
 import { israelDate } from '../lib/israelTime';
 import {
+  blockUser,
   errorMessage,
   fetchCommentCounts,
   fetchPostLikes,
   fetchProfileStats,
+  reportUser,
   supabase,
   togglePostLike,
   withPhotoUrls,
@@ -64,6 +66,7 @@ export function FriendHistorySheet({
   hasCardFromThem,
   onToggleCard,
   onClose,
+  onRemoved,
 }: {
   visible: boolean;
   friend: Profile | null;
@@ -72,6 +75,8 @@ export function FriendHistorySheet({
   hasCardFromThem: boolean;
   onToggleCard: (friend: Profile) => Promise<void>;
   onClose: () => void;
+  /** Called after the friend was removed or blocked. */
+  onRemoved?: () => void;
 }) {
   const { colors } = useTheme();
   const { play, stop } = useAudio();
@@ -197,7 +202,7 @@ export function FriendHistorySheet({
           ...prev,
           [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? 1 : -1)),
         }));
-        Alert.alert("Couldn't update like", errorMessage(e));
+        showNotice("Couldn't update like", errorMessage(e));
       }
     },
     [likedIds, currentUserId],
@@ -210,6 +215,34 @@ export function FriendHistorySheet({
       await onToggleCard(friend);
     } finally {
       setToggling(false);
+    }
+  }
+
+  async function manage(action: 'remove' | 'block' | 'report') {
+    if (!friend) return;
+    const name = friend.display_name;
+    const ok =
+      action === 'remove'
+        ? await confirmAction(`Remove ${name}?`, "You'll stop seeing each other's posts.", 'Remove')
+        : action === 'block'
+          ? await confirmAction(`Block ${name}?`, BLOCK_MESSAGE, 'Block')
+          : await confirmAction(`Report ${name}?`, 'This sends a report to the Snapsong team.', 'Report');
+    if (!ok) return;
+    try {
+      if (action === 'report') {
+        await reportUser(friend.id);
+        showNotice('Report sent', 'Thank you. You can also block this person.');
+        return;
+      }
+      if (action === 'block') await blockUser(friend.id);
+      else {
+        const { error: err } = await supabase.rpc('remove_friend', { friend: friend.id });
+        if (err) throw err;
+      }
+      onClose();
+      onRemoved?.();
+    } catch (e) {
+      showNotice("That didn't work", errorMessage(e));
     }
   }
 
@@ -403,7 +436,8 @@ export function FriendHistorySheet({
                   )
                 }
                 ListFooterComponent={
-                  !hasCardFromThem && !loading ? (
+                  <View style={{ gap: space(4) }}>
+                    {!hasCardFromThem && !loading ? (
                     <View
                       style={[
                         styles.lockedCard,
@@ -420,7 +454,21 @@ export function FriendHistorySheet({
                         </Text>
                       </View>
                     </View>
-                  ) : undefined
+                  ) : null}
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space(5) }}>
+                      {(
+                        [
+                          ['remove', 'Remove friend', colors.textDim],
+                          ['report', 'Report', colors.textDim],
+                          ['block', 'Block', colors.danger],
+                        ] as const
+                      ).map(([action, label, color]) => (
+                        <Pressable key={action} onPress={() => manage(action)} hitSlop={10} accessibilityRole="button">
+                          <Text style={{ color, fontSize: 13, fontWeight: '600' }}>{label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
                 }
                 renderItem={({ item }) => (
                   <HistoryCard

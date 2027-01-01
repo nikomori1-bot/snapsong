@@ -6,12 +6,15 @@ One photo and one song a day, shared with friends. Android app (Expo / React Nat
 - **Post**: one photo (camera or gallery) plus one song (Apple's iTunes Search API), both required.
   One post per person per day; the day rolls over at midnight Israel time, enforced by the database.
 - **History**: everything you've posted.
-- **Friends**: add by QR code, friend code or invite link. Adding is mutual.
-- Reminder at 10:00 Israel time if you haven't posted; push alert when a friend posts.
+- **Friends**: add by QR code, friend code or invite link. The other person has to accept.
+- Reminders at 10:00 and 21:00 Israel time if you haven't posted; push alerts for posts and
+  messages (Android only).
 
-APKs are built by GitHub Actions on every push to `main`. Setup steps: [SETUP.md](SETUP.md).
+The iPhone web app deploys on every push to `main`; Android APKs are released by hand from GitHub
+Actions. Setup steps: [SETUP.md](SETUP.md).
 
 ```bash
 npm ci
 npx tsc --noEmit
+npm test
 ```

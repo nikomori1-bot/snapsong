@@ -35,7 +35,7 @@ Links:
 
 const PRIVACY = `PRIVACY POLICY — SNAPSONG
 =========================
-Last updated: December 22, 2026
+Last updated: January 1, 2027
 
 Snapsong ("we", "our", "the app") is a private photo-and-song sharing app for
 friends. This policy explains what data we collect and how we use it.
@@ -45,10 +45,16 @@ friends. This policy explains what data we collect and how we use it.
   address, display name, and optional profile photo URL to identify your account.
 - Photos & posts: The daily photos you upload and the song metadata you select
   (track name, artist name, cover art URL, and 30-second preview URL from Apple's
-  iTunes Search API).
+  iTunes Search API), plus optional captions.
+- Comments, likes & direct messages: What you write or like, who it was sent to, and
+  when. Direct messages are private to the two people in the chat, but they are not
+  end-to-end encrypted.
 - Friendships: The list of mutual friends you add by code, QR code, or invite link.
+- Access Cards, blocks & reports: Who you gave your full history to, who you blocked,
+  and any reports you send, including a copy of a reported comment. Reports are kept
+  after an account is deleted, without the deleted person's identity.
 - Notification tokens: Your device's Firebase Cloud Messaging (FCM) push token so
-  we can notify you when a friend posts.
+  we can notify you when a friend posts or messages you.
 
 2. How we use information
 - To let you sign in, upload your daily post, and view posts shared by mutual friends.
@@ -57,7 +63,10 @@ friends. This policy explains what data we collect and how we use it.
 
 3. Storage & access
 Your account, friendships, posts, and private photos are hosted on Supabase with
-row-level security so only you and your mutual friends can view your posts and photos.
+row-level security. Friends can see your last 7 days of posts. Only friends you give an
+Access Card can see older ones. People who can see a post can also see its comments, and
+the names and profile pictures of the people who wrote them. Profile pictures are stored
+at public web addresses.
 
 4. Third-party services
 - Supabase (authentication, database, private photo storage, edge functions)
@@ -66,8 +75,8 @@ row-level security so only you and your mutual friends can view your posts and p
 - Apple iTunes Search API (song search and 30-second previews)
 
 5. Data deletion & contact
-You can sign out anytime, remove friends inside the app, or request deletion of
-your account and uploaded photos by emailing nikomori1@gmail.com.
+You can delete any post at any time, remove or block friends, and permanently delete your
+account, photos, comments and messages in Settings -> Delete account. Questions? Email nikomori1@gmail.com.
 `;
 
 const TERMS = `TERMS OF SERVICE — SNAPSONG

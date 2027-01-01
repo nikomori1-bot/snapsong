@@ -10,5 +10,8 @@ export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
 // Where the newest APK and its version info live (public bucket, written by CI).
 export const RELEASE_BASE_URL = `${SUPABASE_URL}/storage/v1/object/public/releases`;
 
+// The iPhone web app. Password-reset links open here on every device.
+export const WEB_APP_URL = 'https://nikomori1-bot.github.io/snapsong/';
+
 export const REMINDER_HOUR_ISRAEL = 10;
 export const STREAK_REMINDER_HOUR_ISRAEL = 21;

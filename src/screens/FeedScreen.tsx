@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   FlatList,
   Pressable,
@@ -20,6 +19,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
+import { showNotice } from '../lib/dialogs';
 import { formatDay, israelDate, israelHourOn } from '../lib/israelTime';
 import {
   errorMessage,
@@ -614,11 +614,6 @@ export function FeedScreen({
       }
       setGivenCardIds(given);
       setReceivedCardIds(received);
-
-      const urls = hydrated.map((p) => p.photoUrl).filter((u): u is string => !!u);
-      if (urls.length > 0) {
-        Image.prefetch(urls, 'memory-disk').catch(() => {});
-      }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -682,7 +677,7 @@ export function FeedScreen({
           ...prev,
           [postId]: Math.max(0, (prev[postId] ?? 0) + (wasLiked ? 1 : -1)),
         }));
-        Alert.alert("Couldn't update like", errorMessage(e));
+        showNotice("Couldn't update like", errorMessage(e));
       }
     },
     [likedIds, userId],
@@ -697,7 +692,7 @@ export function FeedScreen({
         .eq('owner_id', userId)
         .eq('viewer_id', friend.id);
       if (err) {
-        Alert.alert("Couldn't update Access Card", errorMessage(err));
+        showNotice("Couldn't update Access Card", errorMessage(err));
         return;
       }
       setGivenCardIds((prev) => {
@@ -710,7 +705,7 @@ export function FeedScreen({
         .from('access_cards')
         .insert({ owner_id: userId, viewer_id: friend.id });
       if (err) {
-        Alert.alert("Couldn't update Access Card", errorMessage(err));
+        showNotice("Couldn't update Access Card", errorMessage(err));
         return;
       }
       setGivenCardIds((prev) => new Set([...prev, friend.id]));
@@ -867,6 +862,7 @@ export function FeedScreen({
         hasCardFromThem={activeFriend ? receivedCardIds.has(activeFriend.id) : false}
         onToggleCard={toggleAccessCard}
         onClose={() => setActiveFriend(null)}
+        onRemoved={load}
       />
 
       <DirectMessageSheet

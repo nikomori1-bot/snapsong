@@ -84,10 +84,10 @@ export function DirectMessageSheet({
         .or(
           `and(sender_id.eq.${currentUserId},recipient_id.eq.${friend.id}),and(sender_id.eq.${friend.id},recipient_id.eq.${currentUserId})`,
         )
-        .order('created_at', { ascending: true })
+        .order('created_at', { ascending: false }) // newest 200, shown oldest first below
         .limit(200);
       if (qErr) throw qErr;
-      setMessages((data ?? []) as DirectMessage[]);
+      setMessages(((data ?? []) as DirectMessage[]).reverse());
       setError(null);
       markThreadRead(friend.id);
     } catch (e) {
@@ -418,6 +418,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minWidth: 0,
     minHeight: 44,
     maxHeight: 110,
     borderRadius: 22,

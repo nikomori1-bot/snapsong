@@ -25,11 +25,14 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { Session } from '@supabase/supabase-js';
 import { AudioProvider, useAudio } from './src/lib/audio';
 import { fetchDmSummaries } from './src/lib/dmState';
-import { registerPushToken, scheduleReminders, setupNotifications } from './src/lib/notifications';
+import { registerPushToken, scheduleReminders, setupNotifications, unregisterPushToken } from './src/lib/notifications';
+import { showNotice } from './src/lib/dialogs';
+import { israelDate } from './src/lib/israelTime';
 import { checkForUpdate, type LatestRelease } from './src/lib/updates';
 import {
   fetchIncomingRequestCount,
   fetchWeeklyPostChangeStatus,
+  openedFromRecoveryLink,
   supabase,
   withPhotoUrls,
   type Post,
@@ -37,6 +40,7 @@ import {
   type WeeklyPostChangeStatus,
 } from './src/lib/supabase';
 import { ThemeProvider, useTheme } from './src/lib/theme';
+import { NewPasswordScreen } from './src/screens/NewPasswordScreen';
 import { SignInScreen } from './src/screens/SignInScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
 import { PostScreen } from './src/screens/PostScreen';
@@ -45,7 +49,7 @@ import { FriendsScreen, addFriendByCode, parseFriendCode } from './src/screens/F
 import { EditPostModal } from './src/components/EditPostModal';
 import { BlurTargetContextProvider, GlassView } from './src/components/GlassView';
 import { SettingsSheet } from './src/components/SettingsSheet';
-import { Button } from './src/components/ui';
+import { Button, Empty } from './src/components/ui';
 import { TAB_BAR_CLEARANCE, radius, space } from './src/theme';
 
 const WEEKLY_EDIT_BANNER_KEY = 'snapsong.seenWeeklyEditBanner.v1';
@@ -118,6 +122,7 @@ function ThemedRoot() {
 
 function Root() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [recovering, setRecovering] = useState(openedFromRecoveryLink);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -127,7 +132,9 @@ function Root() {
 
   if (session === undefined) return <Splash />;
   if (!session) return <SignInScreen />;
-  return <Main userId={session.user.id} />;
+  if (recovering) return <NewPasswordScreen onDone={() => setRecovering(false)} />;
+  // The key gives each account a fresh Main, so one user's data never shows for the next.
+  return <Main key={session.user.id} userId={session.user.id} />;
 }
 
 function Splash() {
@@ -150,7 +157,9 @@ function Main({ userId }: { userId: string }) {
   const [tab, setTab] = useState<Tab>('feed');
   const [me, setMe] = useState<Profile | null>(null);
   const [todayPost, setTodayPost] = useState<(Post & { photoUrl?: string }) | null | undefined>(undefined);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const shownDayRef = useRef(israelDate());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [update, setUpdate] = useState<LatestRelease | null>(null);
@@ -191,27 +200,39 @@ function Main({ userId }: { userId: string }) {
   }, []);
 
   const loadMe = useCallback(async () => {
-    const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
-    if (data) setMe(data as Profile);
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single();
+    if (error) throw error;
+    setMe(data as Profile);
   }, [userId]);
 
   const loadToday = useCallback(async () => {
-    const { data: today } = await supabase.rpc('israel_today');
-    const { data } = await supabase
+    const { data: today, error: dayErr } = await supabase.rpc('israel_today');
+    if (dayErr) throw dayErr;
+    const { data, error } = await supabase
       .from('posts')
       .select('*')
       .eq('user_id', userId)
       .eq('post_date', today as string)
       .maybeSingle();
+    if (error) throw error;
     const post = data ? (await withPhotoUrls([data as Post]))[0] : null;
     setTodayPost(post);
     scheduleReminders(!!post).catch(() => {});
   }, [userId]);
 
+  // Nothing can be shown without these two, so the first load needs a visible failure and a retry.
+  const loadCore = useCallback(async () => {
+    setLoadFailed(false);
+    try {
+      await Promise.all([loadMe(), loadToday()]);
+    } catch {
+      setLoadFailed(true);
+    }
+  }, [loadMe, loadToday]);
+
   const refreshApp = useCallback(async () => {
     await Promise.all([
-      loadMe(),
-      loadToday(),
+      loadCore(),
       loadWeeklyStatus(),
       checkForUpdate().then((u) => {
         if (u) setUpdate(u);
@@ -220,11 +241,10 @@ function Main({ userId }: { userId: string }) {
       fetchIncomingRequestCount(userId).then(setPendingReqCount).catch(() => {}),
     ]);
     setRefreshKey((k) => k + 1);
-  }, [loadMe, loadToday, loadWeeklyStatus, userId]);
+  }, [loadCore, loadWeeklyStatus, userId]);
 
   useEffect(() => {
-    loadMe();
-    loadToday();
+    loadCore();
     loadWeeklyStatus();
     checkForUpdate().then(setUpdate);
     fetchDmSummaries(userId).then((r) => setHasUnreadDms(r.unreadIds.size > 0));
@@ -232,8 +252,22 @@ function Main({ userId }: { userId: string }) {
     setupNotifications().then((ok) => {
       if (ok) registerPushToken(userId);
     });
+    // A new Israeli day reopens posting, whether the app was in the background or left open.
+    const checkDay = () => {
+      const today = israelDate();
+      if (today === shownDayRef.current) return;
+      shownDayRef.current = today;
+      loadWeeklyStatus();
+      loadToday()
+        .then(() => setRefreshKey((k) => k + 1))
+        .catch(() => {
+          shownDayRef.current = ''; // Try again on the next check.
+        });
+    };
+    const dayTimer = setInterval(checkDay, 30_000);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
+        checkDay();
         loadWeeklyStatus();
         checkForUpdate().then((u) => {
           if (u) setUpdate(u);
@@ -242,8 +276,11 @@ function Main({ userId }: { userId: string }) {
         fetchIncomingRequestCount(userId).then(setPendingReqCount).catch(() => {});
       }
     });
-    return () => sub.remove();
-  }, [loadMe, loadToday, loadWeeklyStatus, userId]);
+    return () => {
+      clearInterval(dayTimer);
+      sub.remove();
+    };
+  }, [loadCore, loadToday, loadWeeklyStatus, userId]);
 
   const url = ExpoLinking.useLinkingURL();
   useEffect(() => {
@@ -287,12 +324,28 @@ function Main({ userId }: { userId: string }) {
 
   async function signOut() {
     stop();
-    await supabase.from('push_tokens').delete().eq('user_id', userId);
+    await unregisterPushToken();
+    // 'local' signs out this device only.
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) {
+      showNotice("Couldn't sign out", 'Check your connection and try again.');
+      registerPushToken(userId);
+      return;
+    }
     await signOutGoogle();
-    await supabase.auth.signOut();
   }
 
-  if (!me || todayPost === undefined) return <Splash />;
+  if (!me || todayPost === undefined) {
+    if (!loadFailed) return <Splash />;
+    return (
+      <View style={[styles.fill, { backgroundColor: colors.bg, justifyContent: 'center' }]}>
+        <Empty title="Couldn't load Snapsong" body="Check your connection and try again.">
+          <Button label="Try again" onPress={loadCore} />
+          <Button label="Sign out" variant="ghost" onPress={signOut} />
+        </Empty>
+      </View>
+    );
+  }
   const postedToday = !!todayPost;
   const overMedia = tab === 'feed';
 
@@ -382,18 +435,17 @@ function Main({ userId }: { userId: string }) {
                   <View style={[styles.weeklyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>
                       {weeklyStatus?.used
-                        ? 'Weekly post change used'
-                        : '1 weekly post change available'}
+                        ? 'Weekly edit used'
+                        : '1 weekly edit available'}
                     </Text>
                     <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
                       {weeklyStatus?.used
-                        ? 'Resets Sunday Israel time.'
-                        : 'Change or delete one post each week. Resets Sunday.'}
+                        ? 'Resets Sunday Israel time. You can still delete.'
+                        : 'Edit one post each week. Deleting is always free. Resets Sunday.'}
                     </Text>
                     <Button
-                      label={weeklyStatus?.used ? 'Used for this week' : 'Edit or delete post'}
+                      label={weeklyStatus?.used ? 'Delete post' : 'Edit or delete post'}
                       variant="secondary"
-                      disabled={!!weeklyStatus?.used}
                       onPress={() => setEditingPost(todayPost)}
                       style={{ marginTop: space(3), minHeight: 42 }}
                     />
@@ -404,7 +456,7 @@ function Main({ userId }: { userId: string }) {
                   userId={userId}
                   me={me}
                   onPosted={async () => {
-                    await loadToday();
+                    await loadToday().catch(() => {});
                     setRefreshKey((k) => k + 1);
                     go('feed');
                   }}
@@ -464,7 +516,7 @@ function Main({ userId }: { userId: string }) {
                     ? Platform.OS === 'web'
                       ? 'New update ready.'
                       : `Update ${update.versionName} is ready.`
-                    : 'New: You now get 1 weekly option to change or delete a post. Resets Sunday.')}
+                    : 'You can edit 1 post a week and delete any time. Edits reset Sunday.')}
               </Text>
               {banner ? (
                 <Button label="OK" variant="ghost" onPress={() => setBanner(null)} />
@@ -553,14 +605,16 @@ function Main({ userId }: { userId: string }) {
           weeklyStatus={weeklyStatus}
           onClose={() => setEditingPost(null)}
           onSaved={async () => {
-            await Promise.all([loadToday(), loadWeeklyStatus()]);
+            await Promise.all([loadToday().catch(() => {}), loadWeeklyStatus()]);
             setRefreshKey((k) => k + 1);
             setBanner('Post updated.');
           }}
-          onDeleted={async (wasToday) => {
-            await Promise.all([loadToday(), loadWeeklyStatus()]);
+          onDeleted={async ({ was_today: wasToday, can_repost: canRepost = true }) => {
+            await Promise.all([loadToday().catch(() => {}), loadWeeklyStatus()]);
             setRefreshKey((k) => k + 1);
-            if (wasToday) {
+            if (wasToday && !canRepost) {
+              setBanner('Post deleted. You can post again tomorrow.');
+            } else if (wasToday) {
               setBanner('Post deleted. You can post a new one for today.');
               go('post');
             } else {

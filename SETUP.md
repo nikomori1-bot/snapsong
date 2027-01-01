@@ -13,10 +13,13 @@ secret settings, never into the repo or a chat.
 
 GitHub settings live at **github.com/nikomori1-bot/snapsong → Settings → Secrets and variables → Actions**.
 
-## 1. Database (done by the Supabase ↔ GitHub link)
+## 1. Database (by hand)
 
-`supabase/migrations/*.sql` is applied when it lands on `main`. Check in Supabase → Table Editor
-that `profiles`, `friendships`, `posts` and `push_tokens` exist.
+Paste each new file from `supabase/migrations/` into Supabase → SQL Editor and run it, oldest first,
+**before** merging the code that needs it. Nothing applies them automatically.
+
+`bash supabase/tests/run.sh` applies them all to an empty Postgres and checks who can see what.
+CI runs it on every pull request.
 
 ## 2. Google sign-in (~15 min)
 
@@ -33,6 +36,12 @@ In **console.cloud.google.com**:
 
 In **Supabase → Authentication → Sign In / Providers → Google**: enable it, paste the web client ID
 and the client secret, save.
+
+In **Supabase → Authentication → URL Configuration**, add the iPhone web app to Redirect URLs, or
+Google sign-in and password resets can't return to it: `https://nikomori1-bot.github.io/snapsong/`
+
+Password resets need your own SMTP (Supabase → Authentication → Emails). The built-in sender
+is limited to a couple of messages an hour.
 
 In **GitHub → Variables** (not Secrets): add `GOOGLE_WEB_CLIENT_ID` = the web client ID.
 
@@ -51,9 +60,13 @@ In **console.firebase.google.com**:
 GitHub → Secrets:
 
 - `SUPABASE_SERVICE_ROLE_KEY` (**secret**): Supabase → Project Settings → API Keys → the secret /
-  service_role key. CI uses it only to upload the APK to the public `releases` bucket.
+  service_role key. CI uses it only to upload `latest.json` and the
+  newest APK to the public `releases` bucket. Numbered APKs live on GitHub Releases.
 - `SUPABASE_ACCESS_TOKEN` (**secret**): supabase.com → Account → Access Tokens. CI uses it to
-  deploy the `notify-friends` function.
+  deploy the edge functions.
+
+Releases are manual: GitHub → Actions → **Build Android APK** → **Run workflow**. The iPhone web app
+still deploys on every push to `main`.
 
 After each build, friends download:
 `https://fheszyaprxayejwocajl.supabase.co/storage/v1/object/public/releases/snapsong-latest.apk`

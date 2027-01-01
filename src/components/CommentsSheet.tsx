@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -16,6 +15,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import {
+  blockUser,
+  reportUser,
   sendFriendRequestById,
   errorMessage,
   fetchCommentLikes,
@@ -23,6 +24,7 @@ import {
   toggleCommentLike,
   type PostComment,
 } from '../lib/supabase';
+import { BLOCK_MESSAGE, confirmAction } from '../lib/dialogs';
 import { useTheme } from '../lib/theme';
 import { LikeButton } from './LikeButton';
 import { Avatar, Button } from './ui';
@@ -236,24 +238,41 @@ export function CommentsSheet({
     }
   }
 
-  function confirmDelete(c: PostComment) {
+  async function confirmDelete(c: PostComment) {
     const canDelete = c.user_id === currentUserId || postOwnerId === currentUserId;
     if (!canDelete) return;
-    Alert.alert('Delete comment?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          const { error: delErr } = await supabase.from('comments').delete().eq('id', c.id);
-          if (delErr) {
-            setError(errorMessage(delErr));
-            return;
-          }
-          await load();
-        },
-      },
-    ]);
+    if (!(await confirmAction('Delete comment?', 'This cannot be undone.', 'Delete'))) return;
+    const { error: delErr } = await supabase.from('comments').delete().eq('id', c.id);
+    if (delErr) {
+      setError(errorMessage(delErr));
+      return;
+    }
+    await load();
+  }
+
+  async function report(c: PostComment) {
+    const name = c.author?.display_name ?? 'this person';
+    if (!(await confirmAction(`Report ${name}?`, 'This sends their comment to the Snapsong team.', 'Report'))) return;
+    try {
+      await reportUser(c.user_id, c.id);
+      setSelectedUser(null);
+      setNotice('Report sent. Thank you.');
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function block(c: PostComment) {
+    const name = c.author?.display_name ?? 'this person';
+    if (!(await confirmAction(`Block ${name}?`, BLOCK_MESSAGE, 'Block'))) return;
+    try {
+      await blockUser(c.user_id);
+      setSelectedUser(null);
+      onFriendAdded?.(); // Friends changed, so the screens behind this sheet need to reload.
+      await load();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
   }
 
   const sendGlyphColor = isDark ? colors.bg : '#FFFFFF';
@@ -315,6 +334,16 @@ export function CommentsSheet({
                       ? 'Already in your friends list'
                       : 'Not friends yet'}
                 </Text>
+                {!selectedIsMe ? (
+                  <View style={{ flexDirection: 'row', gap: space(4), marginTop: space(2) }}>
+                    <Pressable onPress={() => report(selectedUser)} hitSlop={8} accessibilityRole="button">
+                      <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: '600' }}>Report</Text>
+                    </Pressable>
+                    <Pressable onPress={() => block(selectedUser)} hitSlop={8} accessibilityRole="button">
+                      <Text style={{ color: colors.danger, fontSize: 13, fontWeight: '600' }}>Block</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
               </View>
               {!selectedIsMe && !selectedIsFriend ? (
                 <Button
@@ -372,7 +401,16 @@ export function CommentsSheet({
                         ) : null}
                       </View>
                       <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{item.body}</Text>
-                      {canDelete ? null : null}
+                      {canDelete ? (
+                        <Pressable
+                          onPress={() => confirmDelete(item)}
+                          hitSlop={6}
+                          style={{ alignSelf: 'flex-start' }}
+                          accessibilityRole="button"
+                        >
+                          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: '600' }}>Delete</Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                     <LikeButton
                       liked={likedIds.has(item.id)}
@@ -526,6 +564,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minWidth: 0,
     borderRadius: radius.pill,
     borderWidth: 1,
     paddingHorizontal: space(4),

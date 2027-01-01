@@ -19,6 +19,9 @@ jobs:
       - name: Deploy notify-dm
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx --yes supabase@latest functions deploy notify-dm --remote=fheszyaprxayejwocajl --use-api --yes
+      - name: Deploy delete-account
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: npx --yes supabase@latest functions deploy delete-account --remote=fheszyaprxayejwocajl --use-api --yes
       - name: Deploy site (home, privacy, terms, logo)
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx --yes supabase@latest functions deploy site --no-verify-jwt --remote=fheszyaprxayejwocajl --use-api --yes

@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
-import { GOOGLE_WEB_CLIENT_ID } from '../config';
+import { GOOGLE_WEB_CLIENT_ID, WEB_APP_URL } from '../config';
 import {
   configureGoogleAuth,
   isGoogleInProgressError,
@@ -128,6 +128,20 @@ export function SignInScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function forgotPassword() {
+    setError(null);
+    setNotice(null);
+    if (!email.trim()) {
+      setError('Enter your email first, then tap "Forgot password?".');
+      return;
+    }
+    setBusy(true);
+    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: WEB_APP_URL });
+    setBusy(false);
+    if (err) setError(errorMessage(err));
+    else setNotice('If that email has an account, a reset link is on its way. Set the new password, then log in here.');
   }
 
   async function signInGoogle() {
@@ -286,6 +300,7 @@ export function SignInScreen() {
               <TextInput
                 value={name}
                 onChangeText={setName}
+                maxLength={32}
                 onFocus={() => {
                   setFocused('name');
                   setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
@@ -356,6 +371,18 @@ export function SignInScreen() {
               onSubmitEditing={submitEmail}
             />
           </View>
+
+          {mode === 'signin' ? (
+            <Pressable
+              onPress={forgotPassword}
+              disabled={busy || googleBusy}
+              hitSlop={8}
+              style={{ alignSelf: 'flex-start' }}
+              accessibilityRole="button"
+            >
+              <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: '600' }}>Forgot password?</Text>
+            </Pressable>
+          ) : null}
 
           {error ? (
             <View style={[styles.alert, { backgroundColor: colors.dangerSoft }]}>

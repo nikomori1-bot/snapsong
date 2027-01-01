@@ -130,37 +130,51 @@ export async function scheduleReminders(postedToday: boolean): Promise<void> {
   }
 }
 
+async function deviceToken(): Promise<string | null> {
+  try {
+    const { data } = await Notifications.getDevicePushTokenAsync();
+    return typeof data === 'string' && data ? data : null;
+  } catch {
+    return null; // Builds without google-services.json have no FCM; reminders still work.
+  }
+}
+
 /** Save this phone's FCM token and push alert preferences. Needs a Firebase-enabled build. */
 export async function registerPushToken(userId: string): Promise<void> {
   try {
     const prefs = await getNotifPrefs();
     if (!prefs.friendAlerts && !prefs.dmAlerts) {
-      await unregisterPushToken(userId);
+      await unregisterPushToken();
       return;
     }
-    const { data: token } = await Notifications.getDevicePushTokenAsync();
-    if (typeof token !== 'string' || !token) return;
-    const { error } = await supabase.from('push_tokens').upsert({
-      token,
-      user_id: userId,
-      updated_at: new Date().toISOString(),
-      notify_friend_posts: prefs.friendAlerts,
-      notify_dms: prefs.dmAlerts,
+    const token = await deviceToken();
+    if (!token) return;
+    // Also takes the token over from whoever was signed in on this phone before.
+    const { error } = await supabase.rpc('register_push_token', {
+      device_token: token,
+      friend_posts: prefs.friendAlerts,
+      dms: prefs.dmAlerts,
     });
     if (error) {
-      // Fall back if the preference columns haven't been added yet.
-      await supabase
-        .from('push_tokens')
-        .upsert({ token, user_id: userId, updated_at: new Date().toISOString() });
+      // Fall back if the function hasn't been added to Supabase yet.
+      await supabase.from('push_tokens').upsert({
+        token,
+        user_id: userId,
+        updated_at: new Date().toISOString(),
+        notify_friend_posts: prefs.friendAlerts,
+        notify_dms: prefs.dmAlerts,
+      });
     }
   } catch {
-    // Builds without google-services.json have no FCM; reminders still work.
+    // Alerts are optional; never block the app on them.
   }
 }
 
-export async function unregisterPushToken(userId: string): Promise<void> {
+/** Stops alerts on this phone only. */
+export async function unregisterPushToken(): Promise<void> {
   try {
-    await supabase.from('push_tokens').delete().eq('user_id', userId);
+    const token = await deviceToken();
+    if (token) await supabase.from('push_tokens').delete().eq('token', token);
   } catch {
     // Ignore network errors while toggling off.
   }

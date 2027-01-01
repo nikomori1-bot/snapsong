@@ -1,7 +1,7 @@
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { useAudio } from '../lib/audio';
+import { useAudio, useAudioProgress } from '../lib/audio';
 import { spotifySearchUrl } from '../lib/itunes';
 import { useTheme } from '../lib/theme';
 import { GlassView } from './GlassView';
@@ -11,6 +11,34 @@ const RING_SIZE = 44;
 const RING_STROKE = 2.5;
 const RING_R = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRC = 2 * Math.PI * RING_R;
+
+function ProgressRing({ trackColor, color }: { trackColor: string; color: string }) {
+  const progress = useAudioProgress();
+  return (
+    <Svg width={RING_SIZE} height={RING_SIZE} style={styles.ringSvg}>
+      <Circle
+        cx={RING_SIZE / 2}
+        cy={RING_SIZE / 2}
+        r={RING_R}
+        stroke={trackColor}
+        strokeWidth={RING_STROKE}
+        fill="none"
+      />
+      <Circle
+        cx={RING_SIZE / 2}
+        cy={RING_SIZE / 2}
+        r={RING_R}
+        stroke={color}
+        strokeWidth={RING_STROKE}
+        fill="none"
+        strokeLinecap="round"
+        strokeDasharray={`${RING_CIRC} ${RING_CIRC}`}
+        strokeDashoffset={RING_CIRC * (1 - progress)}
+        transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+      />
+    </Svg>
+  );
+}
 
 export function SongRow({
   playKey,
@@ -33,9 +61,8 @@ export function SongRow({
   overMedia?: boolean;
 }) {
   const { colors } = useTheme();
-  const { current, progress, toggle } = useAudio();
+  const { current, toggle } = useAudio();
   const playing = current === playKey;
-  const ringOffset = RING_CIRC * (1 - (playing ? progress : 0));
 
   const titleColor = overMedia ? '#FFFFFF' : playing ? colors.accent : colors.text;
   const artistColor = overMedia ? 'rgba(255,255,255,0.78)' : colors.textDim;
@@ -91,28 +118,10 @@ export function SongRow({
       </View>
       <View style={styles.playBtnWrap}>
         {playing ? (
-          <Svg width={RING_SIZE} height={RING_SIZE} style={styles.ringSvg}>
-            <Circle
-              cx={RING_SIZE / 2}
-              cy={RING_SIZE / 2}
-              r={RING_R}
-              stroke={overMedia ? 'rgba(255,255,255,0.28)' : colors.borderStrong}
-              strokeWidth={RING_STROKE}
-              fill="none"
-            />
-            <Circle
-              cx={RING_SIZE / 2}
-              cy={RING_SIZE / 2}
-              r={RING_R}
-              stroke={overMedia ? '#FFFFFF' : colors.accent}
-              strokeWidth={RING_STROKE}
-              fill="none"
-              strokeLinecap="round"
-              strokeDasharray={`${RING_CIRC} ${RING_CIRC}`}
-              strokeDashoffset={ringOffset}
-              transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
-            />
-          </Svg>
+          <ProgressRing
+            trackColor={overMedia ? 'rgba(255,255,255,0.28)' : colors.borderStrong}
+            color={overMedia ? '#FFFFFF' : colors.accent}
+          />
         ) : null}
         <View style={[styles.playBtn, { backgroundColor: playBg }]}>
           {playing ? (

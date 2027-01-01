@@ -47,7 +47,7 @@ export async function scheduleReminders(_postedToday: boolean): Promise<void> {}
 
 export async function registerPushToken(_userId: string): Promise<void> {}
 
-export async function unregisterPushToken(_userId: string): Promise<void> {}
+export async function unregisterPushToken(): Promise<void> {}
 
 export async function notifyFriends(postId: string): Promise<void> {
   try {

@@ -1,15 +1,20 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config';
+
+/** True when the web app was opened from a password-reset email. Read before the client clears the URL. */
+export const openedFromRecoveryLink =
+  Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash.includes('type=recovery');
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     storage: AsyncStorage,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    // On web, Google sign-in and password-reset links come back with the session in the URL.
+    detectSessionInUrl: Platform.OS === 'web',
   },
 });
 
@@ -320,12 +325,46 @@ export async function editMyPost(params: {
   return data as { post: Post; old_photo_path: string };
 }
 
+export type DeletedPost = {
+  deleted: boolean;
+  photo_path: string;
+  post_date: string;
+  was_today: boolean;
+  /** Missing until the review_fixes migration has been applied. */
+  can_repost?: boolean;
+};
+
 export async function deleteMyPost(
   postId: string,
-): Promise<{ deleted: boolean; photo_path: string; post_date: string; was_today: boolean }> {
+): Promise<DeletedPost> {
   const { data, error } = await supabase.rpc('delete_my_post', { target_post_id: postId });
   if (error) throw error;
-  return data as { deleted: boolean; photo_path: string; post_date: string; was_today: boolean };
+  return data as DeletedPost;
+}
+
+export async function blockUser(userId: string): Promise<void> {
+  const { error } = await supabase.rpc('block_user', { target: userId });
+  if (error) throw error;
+}
+
+export async function unblockUser(userId: string): Promise<void> {
+  const { error } = await supabase.rpc('unblock_user', { target: userId });
+  if (error) throw error;
+}
+
+export async function fetchBlockedUsers(): Promise<{ id: string; display_name: string }[]> {
+  const { data } = await supabase.rpc('my_blocked_users');
+  return (data ?? []) as { id: string; display_name: string }[];
+}
+
+export async function reportUser(userId: string, commentId?: string): Promise<void> {
+  const { error } = await supabase.rpc('report_user', { target: userId, target_comment: commentId ?? null });
+  if (error) throw error;
+}
+
+export async function deleteMyAccount(): Promise<void> {
+  const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
+  if (error) throw new Error("Couldn't delete your account. Please try again.");
 }
 
 export function errorMessage(e: unknown): string {

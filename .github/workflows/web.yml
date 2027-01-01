@@ -30,6 +30,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Typecheck and test
+        run: npx tsc --noEmit && npm test
+
       - name: Export Expo Web PWA
         env:
           WEB_BASE_URL: /snapsong

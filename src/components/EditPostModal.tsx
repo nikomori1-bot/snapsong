@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -20,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useAudio } from '../lib/audio';
 import { resizeImageToJpegBytes } from '../lib/imageUpload';
+import { confirmAction } from '../lib/dialogs';
 import { formatDay } from '../lib/israelTime';
 import { largeArtwork, searchSongs, type Track } from '../lib/itunes';
 import {
@@ -27,6 +27,7 @@ import {
   editMyPost,
   errorMessage,
   supabase,
+  type DeletedPost,
   type Post,
   type Profile,
   type WeeklyPostChangeStatus,
@@ -57,7 +58,7 @@ export function EditPostModal({
   weeklyStatus: WeeklyPostChangeStatus | null;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
-  onDeleted: (wasToday: boolean) => Promise<void> | void;
+  onDeleted: (result: DeletedPost) => Promise<void> | void;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -219,36 +220,29 @@ export function EditPostModal({
     }
   }
 
-  function confirmDelete() {
-    if (!post || alreadyUsed) return;
-    Alert.alert(
+  async function confirmDelete() {
+    if (!post) return;
+    const ok = await confirmAction(
       'Delete this post?',
-      'This uses your 1 weekly post change and cannot be undone. Your weekly allowance resets on Sunday.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete post',
-          style: 'destructive',
-          onPress: async () => {
-            setDeleting(true);
-            setError(null);
-            stop();
-            try {
-              const res = await deleteMyPost(post.id);
-              if (res.photo_path) {
-                supabase.storage.from('photos').remove([res.photo_path]).catch(() => {});
-              }
-              await onDeleted(!!res.was_today);
-              onClose();
-            } catch (e) {
-              setError(errorMessage(e));
-            } finally {
-              setDeleting(false);
-            }
-          },
-        },
-      ],
+      "This cannot be undone. Deleting is always free, but posting again on the same day uses your weekly change.",
+      'Delete post',
     );
+    if (!ok) return;
+    setDeleting(true);
+    setError(null);
+    stop();
+    try {
+      const res = await deleteMyPost(post.id);
+      if (res.photo_path) {
+        supabase.storage.from('photos').remove([res.photo_path]).catch(() => {});
+      }
+      await onDeleted(res);
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const isSearchingSong = keyboardOpen && !track;
@@ -303,8 +297,8 @@ export function EditPostModal({
             }}
           >
             {alreadyUsed
-              ? 'Weekly change already used — resets Sunday.'
-              : 'You get 1 weekly post change (edit or delete). Saving or deleting uses it for this week.'}
+              ? 'Weekly edit already used, resets Sunday. You can still delete.'
+              : 'You get 1 edit a week, and saving uses it. Deleting is always free.'}
           </Text>
         </View>
 
@@ -513,21 +507,19 @@ export function EditPostModal({
               loading={saving}
               arrow={!alreadyUsed}
             />
-            {!alreadyUsed ? (
-              <Pressable
-                onPress={confirmDelete}
-                disabled={saving || deleting}
-                style={({ pressed }) => [
-                  styles.deleteBtn,
-                  { backgroundColor: colors.dangerSoft, borderColor: colors.border },
-                  pressed && { opacity: 0.78 },
-                ]}
-              >
-                <Text style={{ color: colors.danger, fontSize: 14, fontWeight: '600' }}>
-                  {deleting ? 'Deleting…' : 'Delete post'}
-                </Text>
-              </Pressable>
-            ) : null}
+            <Pressable
+              onPress={confirmDelete}
+              disabled={saving || deleting}
+              style={({ pressed }) => [
+                styles.deleteBtn,
+                { backgroundColor: colors.dangerSoft, borderColor: colors.border },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Text style={{ color: colors.danger, fontSize: 14, fontWeight: '600' }}>
+                {deleting ? 'Deleting…' : 'Delete post'}
+              </Text>
+            </Pressable>
           </View>
         ) : null}
 
@@ -592,7 +584,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     height: 50,
   },
-  searchInput: { flex: 1, height: 46, fontSize: 16, paddingVertical: 0 },
+  searchInput: { flex: 1, minWidth: 0, height: 46, fontSize: 16, paddingVertical: 0 },
   resultsCard: {
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,

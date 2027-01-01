@@ -5,14 +5,14 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 type Ctx = {
   /** Which preview is playing (any stable key, e.g. a post id), or null. */
   current: string | null;
-  /** 0..1 playback progress of the current preview. */
-  progress: number;
   play: (key: string, url: string) => void;
   toggle: (key: string, url: string) => void;
   stop: () => void;
 };
 
 const AudioCtx = createContext<Ctx | null>(null);
+// Separate because it changes about 8 times a second: only the progress ring should re-render that often.
+const ProgressCtx = createContext(0);
 
 export function AudioProvider({ children }: { children: React.ReactNode }) {
   const player = useRef<AudioPlayer | null>(null);
@@ -155,10 +155,19 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ current, progress, play, toggle, stop }),
-    [current, progress, play, toggle, stop],
+    () => ({ current, play, toggle, stop }),
+    [current, play, toggle, stop],
   );
-  return <AudioCtx.Provider value={value}>{children}</AudioCtx.Provider>;
+  return (
+    <AudioCtx.Provider value={value}>
+      <ProgressCtx.Provider value={progress}>{children}</ProgressCtx.Provider>
+    </AudioCtx.Provider>
+  );
+}
+
+/** 0..1 playback progress of the current preview. Re-renders often, so use it only in small components. */
+export function useAudioProgress(): number {
+  return useContext(ProgressCtx);
 }
 
 export function useAudio(): Ctx {

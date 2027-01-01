@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -18,9 +17,11 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { fetchDmSummaries, type DmSummary } from '../lib/dmState';
+import { BLOCK_MESSAGE, confirmAction, showNotice } from '../lib/dialogs';
 import { israelDate } from '../lib/israelTime';
 import {
   acceptFriendRequest,
+  blockUser,
   declineFriendRequest,
   errorMessage,
   fetchFriendRequests,
@@ -172,7 +173,7 @@ export function FriendsScreen({
     } catch (e) {
       const msg = errorMessage(e);
       setMessage({ text: msg, ok: false });
-      Alert.alert("Couldn't update Access Card", msg);
+      showNotice("Couldn't update Access Card", msg);
     }
   }
 
@@ -249,18 +250,26 @@ export function FriendsScreen({
     setScanning(true);
   }
 
-  function confirmRemove(f: Profile) {
-    Alert.alert(`Remove ${f.display_name}?`, "You'll stop seeing each other's posts.", [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          await supabase.rpc('remove_friend', { friend: f.id });
-          load();
-        },
-      },
-    ]);
+  async function confirmRemove(f: Profile) {
+    const ok = await confirmAction(`Remove ${f.display_name}?`, "You'll stop seeing each other's posts.", 'Remove');
+    if (!ok) return;
+    const { error } = await supabase.rpc('remove_friend', { friend: f.id });
+    if (error) setMessage({ text: errorMessage(error), ok: false });
+    load();
+  }
+
+  async function blockRequester(req: FriendRequestRow) {
+    if (!(await confirmAction(`Block ${req.profile.display_name}?`, BLOCK_MESSAGE, 'Block'))) return;
+    setRequestBusyId(req.id);
+    try {
+      await blockUser(req.sender_id);
+      setMessage({ text: `Blocked ${req.profile.display_name}.`, ok: true });
+      load();
+    } catch (e) {
+      setMessage({ text: errorMessage(e), ok: false });
+    } finally {
+      setRequestBusyId(null);
+    }
   }
 
   const handleRefresh = useCallback(async () => {
@@ -426,6 +435,16 @@ export function FriendsScreen({
                           <Text style={{ color: colors.textDim, fontSize: 12 }}>
                             Wants to be friends
                           </Text>
+                          <Pressable
+                            disabled={isBusy}
+                            onPress={() => blockRequester(req)}
+                            hitSlop={6}
+                            style={{ alignSelf: 'flex-start' }}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Block ${req.profile.display_name}`}
+                          >
+                            <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '600' }}>Block</Text>
+                          </Pressable>
                         </View>
                         <Pressable
                           disabled={isBusy}
@@ -745,6 +764,7 @@ const styles = StyleSheet.create({
   addRow: { flexDirection: 'row', gap: space(2), marginTop: space(3) },
   input: {
     flex: 1,
+    minWidth: 0, // browsers give inputs a default width that pushes the button off screen
     borderRadius: radius.md,
     borderWidth: 1,
     paddingHorizontal: space(4),
